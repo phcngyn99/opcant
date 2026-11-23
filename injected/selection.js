@@ -129,7 +129,7 @@
       <div class="toolbar" role="group" aria-label="Capture tools">
         <button type="button" class="element" aria-pressed="true" title="Pick an element">${glyph("m5 3 14 9-7 1-3 7z")}Pick</button>
         <button type="button" class="viewport" title="Capture the visible tab">${glyph("M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4")}Full screen</button>
-        <button type="button" class="free" aria-pressed="false" title="Click two opposite corners">${glyph("M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3")}Free form</button>
+        <button type="button" class="free" aria-pressed="false" title="Drag to select an area">${glyph("M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3")}Free form</button>
         <button type="button" class="done" aria-label="Done" title="Done (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         <div class="hint" role="status"></div>
       </div>
@@ -152,17 +152,15 @@
   const freeButton = ui.querySelector("button.free");
   const elementButton = ui.querySelector(".element");
   let free = false;
-  let corner = null;
   function setFree(active) {
     free = active;
-    corner = null;
     freeButton.setAttribute("aria-pressed", String(active));
     elementButton.setAttribute("aria-pressed", String(!active));
     surface.classList.toggle("free", active);
-    hint.textContent = active ? "Click first corner" : "";
+    hint.textContent = active ? "Drag to select" : "";
     resetPointer();
   }
-  function rectangleTo(point) {
+  function rectangleBetween(corner, point) {
     return {
       x: Math.min(corner.x, point.x),
       y: Math.min(corner.y, point.y),
@@ -290,59 +288,79 @@
     return element.closest("a[href], button, label, [role=button], [role=link]") || element;
   }
   function onPointerDown(event) {
-    if (lockedRect || !event.isPrimary || event.button !== 0)
+    if (saving || !event.isPrimary || event.button !== 0)
+      return;
+    const point = eventPoint(event);
+    const moving = lockedRect && free && point.x >= lockedRect.x && point.y >= lockedRect.y
+      && point.x < lockedRect.x + lockedRect.width && point.y < lockedRect.y + lockedRect.height;
+    if (lockedRect && !moving)
       return;
     event.preventDefault();
-    pointer = { id: event.pointerId, ...eventPoint(event) };
+    pointer = { id: event.pointerId, ...point, moving };
     surface.setPointerCapture(event.pointerId);
   }
   function onPointerMove(event) {
-    if (lockedRect || !event.isPrimary)
+    if (!event.isPrimary)
       return;
     if (pointer) {
-      if (movedFromPress(event))
-        pointer.moved = true;
+      if (pointer.id !== event.pointerId)
+        return;
+      pointer.moved ||= movedFromPress(event);
+      if (free && pointer.moved)
+        highlight(draggedRect(event));
       return;
     }
-    if (free) {
-      if (corner)
-        highlight(rectangleTo(eventPoint(event)));
-      return;
-    }
-    highlight(elementAt(event)?.getBoundingClientRect());
+    if (!lockedRect && !free)
+      highlight(elementAt(event)?.getBoundingClientRect());
   }
   function eventPoint(event) {
-    return { x: Math.round(event.clientX), y: Math.round(event.clientY) };
+    return {
+      x: Math.max(0, Math.min(innerWidth, Math.round(event.clientX))),
+      y: Math.max(0, Math.min(innerHeight, Math.round(event.clientY)))
+    };
+  }
+  function draggedRect(event) {
+    const point = eventPoint(event);
+    if (!pointer.moving)
+      return rectangleBetween(pointer, point);
+    return {
+      ...lockedRect,
+      x: Math.max(0, Math.min(innerWidth - lockedRect.width, lockedRect.x + point.x - pointer.x)),
+      y: Math.max(0, Math.min(innerHeight - lockedRect.height, lockedRect.y + point.y - pointer.y))
+    };
   }
   function movedFromPress(event) {
     return Math.max(Math.abs(event.clientX - pointer.x), Math.abs(event.clientY - pointer.y)) >= 5;
   }
   function resetPointer() {
     pointer = null;
-    highlight(null);
+    highlight(lockedRect);
   }
   function onPointerUp(event) {
     if (pointer?.id !== event.pointerId)
       return;
     const moved = pointer.moved || movedFromPress(event);
+    const moving = pointer.moving;
+    const rect = free ? draggedRect(event) : null;
     resetPointer();
-    if (moved)
-      return;
     if (free) {
-      const point = eventPoint(event);
-      if (!corner) {
-        corner = point;
-        hint.textContent = "Click opposite corner";
+      if (!moved || rect.width < 4 || rect.height < 4)
         return;
-      }
-      const rect = rectangleTo(point);
-      if (rect.width >= 4 && rect.height >= 4)
+      if (moving) {
+        lockedRect = rect;
+        highlight(rect);
+        placeComposer();
+        pick = pick.then(result => result?.ok ? requestPick({ tag: "region", rect }, true) : result);
+      } else {
         lock({ tag: "region", rect });
+      }
       return;
     }
-    const element = elementAt(event);
-    if (element)
-      lock(describeElement(element));
+    if (!moved) {
+      const element = elementAt(event);
+      if (element)
+        lock(describeElement(element));
+    }
   }
   function placeComposer() {
     if (!lockedRect)
@@ -351,6 +369,11 @@
     const { x, y, width, height } = lockedRect;
     const maxLeft = innerWidth - composer.offsetWidth - gap;
     const maxTop = innerHeight - composer.offsetHeight - gap;
+    if (composer.dataset.fullScreen === "true") {
+      composer.style.left = `${(innerWidth - composer.offsetWidth) / 2}px`;
+      composer.style.top = `${Math.max(gap, maxTop)}px`;
+      return;
+    }
     const below = y + height + gap;
     const above = y - composer.offsetHeight - gap;
     const right = x + width + gap;
@@ -377,6 +400,7 @@
     highlight(lockedRect);
     toolbar.hidden = true;
     composer.hidden = false;
+    composer.dataset.fullScreen = String(element.tag === "viewport");
     const isArea = element.tag === "region";
     const label = element.tag === "viewport" ? "Full screen" : isArea ? "Area" : element.ariaLabel || element.text || element.selector || element.tag;
     const kind = element.role || element.tag;
@@ -385,7 +409,10 @@
     target.title = element.selector || label;
     placeComposer();
     comment.focus({ preventScroll: true });
-    pick = chrome.runtime.sendMessage({ type: "selection_pick", element, viewport: describeViewport() })
+    pick = requestPick(element);
+  }
+  function requestPick(element, reposition = false) {
+    return chrome.runtime.sendMessage({ type: "selection_pick", element, reposition, viewport: describeViewport() })
       .catch(() => ({ ok: false, error: "Annotation mode ended. Reopen it to try again." }));
   }
   function reset() {
@@ -415,7 +442,7 @@
   }
   async function save(event) {
     event.preventDefault();
-    if (saving || !pick || !comment.value.trim())
+    if (saving || pointer?.moving || !pick || !comment.value.trim())
       return;
     saving = true;
     cancel.disabled = true;
@@ -547,7 +574,7 @@
   surface.addEventListener("pointerup", onPointerUp);
   surface.addEventListener("lostpointercapture", () => { if (pointer) resetPointer(); });
   surface.addEventListener("pointerleave", () => { if (!pointer && !lockedRect) highlight(null); });
-  surface.addEventListener("wheel", (event) => { if (lockedRect || corner) event.preventDefault(); }, { passive: false });
+  surface.addEventListener("wheel", (event) => { if (lockedRect || pointer) event.preventDefault(); }, { passive: false });
   surface.addEventListener("contextmenu", (event) => event.preventDefault());
   ui.addEventListener("click", (event) => event.stopPropagation());
   ui.addEventListener("keydown", (event) => event.stopPropagation());

@@ -2272,10 +2272,13 @@ async function runMessageAction(message, tab, sender) {
     const tabId = sender?.tab?.id;
     const session = selectionSessions.get(tabId);
     const scope = queueScopeForTab(tabId);
-    if (!scope || session?.phase !== "hover" || !message.element?.rect)
+    const reposition = message.reposition === true && session?.phase === "locked" && session.scope === scope
+      && !session.saving && session.element.tag === "region" && message.element?.tag === "region";
+    if (!scope || (session?.phase !== "hover" && !reposition) || !message.element?.rect)
       throw new Error("Start annotation mode before selecting a target.");
     session.phase = "locked";
     session.element = message.element;
+    session.previewUrl = null;
     session.viewport = message.viewport;
     session.page = { url: sender.tab.url || "", title: sender.tab.title || "" };
     session.scope = scope;

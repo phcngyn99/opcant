@@ -411,7 +411,8 @@
         font: var(--font-size-sm)/1.4 var(--sans);
       }
       .history-content { min-width: 0; }
-      .history-dismiss .icon-btn { width: 28px; height: 28px; }
+      .history-dismiss .icon-btn { width: 28px; height: 28px; background: var(--color-background-red); color: var(--color-text-red); }
+      .history-dismiss .icon-btn:hover:not(:disabled) { background: var(--red-ink); color: var(--surface); }
       .history-item .btn { margin-top: var(--spacing-2); }
       .history-mark {
         display: grid;

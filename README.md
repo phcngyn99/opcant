@@ -31,7 +31,7 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
 2. Choose **Annotate**. Click an element or press **Tab**
    to focus a page control and **Enter** to select it. Choose **Full screen**
    to capture the entire visible tab. Choose **Free form** to capture a rectangle.
-   Click two opposite corners.
+   Drag to draw the rectangle, then drag inside it to move it.
 3. Write beside the selection. **Add** or **Enter** saves to the queue and
    keeps annotation mode active. **Shift+Enter** inserts a newline.
 4. Choose **Done** to leave annotation mode. **Esc** discards the current draft

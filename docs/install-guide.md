@@ -50,7 +50,7 @@ after changing browser code.
    access. Chrome needs screenshot access to capture the page.
 3. Click an element or choose **Full screen** for the entire
    visible tab. Choose **Free form** to capture a rectangle.
-   Click two opposite corners. To select by keyboard, **Tab** to
+   Drag to draw the rectangle, then drag inside it to move it. To select by keyboard, **Tab** to
    a page control and press **Enter**.
 4. Write beside the selection. **Add** or **Enter** queues the comment.
    **Shift+Enter** inserts a newline. **Esc** discards the draft.
