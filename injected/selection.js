@@ -1,4 +1,34 @@
 (() => {
+  function extensionAlive() {
+    try {
+      return Boolean(chrome?.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+  function extensionGone(error) {
+    const message = error?.message || String(error || "");
+    return /Extension context invalidated|Receiving end does not exist|message port closed|Extension reloaded/i.test(message);
+  }
+  function swallowInvalidated(event) {
+    const reason = event?.reason || event?.error || event;
+    if (!extensionGone(reason) && extensionAlive())
+      return;
+    try {
+      event?.preventDefault?.();
+      event?.stopImmediatePropagation?.();
+    } catch {}
+    try {
+      globalThis.__opc_selection?.cleanup?.();
+    } catch {}
+  }
+  window.addEventListener("unhandledrejection", swallowInvalidated);
+  window.addEventListener("error", swallowInvalidated, true);
+  if (!extensionAlive()) {
+    window.removeEventListener("unhandledrejection", swallowInvalidated);
+    window.removeEventListener("error", swallowInvalidated, true);
+    return;
+  }
   if (globalThis.__opc_selection) {
     try {
       globalThis.__opc_selection.cleanup();
@@ -233,23 +263,11 @@
     if (area === "local" && changes.theme)
       setTheme(changes.theme.newValue);
   }
-  function extensionAlive() {
-    try {
-      return Boolean(chrome.runtime?.id);
-    } catch {
-      return false;
-    }
-  }
-  function extensionGone(error) {
-    const message = error?.message || String(error || "");
-    return /Extension context invalidated|Receiving end does not exist|message port closed/i.test(message);
-  }
   function runtimeSend(payload) {
     if (!extensionAlive())
       return Promise.reject(new Error("Extension reloaded. Refresh this page and try again."));
     try {
-      const sent = chrome.runtime.sendMessage(payload);
-      return Promise.resolve(sent).catch((error) => {
+      return Promise.resolve(chrome.runtime.sendMessage(payload)).catch((error) => {
         if (extensionGone(error) || !extensionAlive())
           throw new Error("Extension reloaded. Refresh this page and try again.");
         throw error;
@@ -269,8 +287,16 @@
     pick = next;
     return next;
   }
+  async function loadTheme() {
+    if (!extensionAlive())
+      return;
+    try {
+      const { theme } = await chrome.storage.local.get("theme");
+      setTheme(theme);
+    } catch {}
+  }
   try {
-    chrome.storage.local.get("theme").then(({ theme }) => setTheme(theme)).catch(() => {});
+    void loadTheme();
     chrome.storage.onChanged.addListener(onThemeChanged);
   } catch {}
 
@@ -350,6 +376,7 @@
   let saving = false;
   let done = false;
   let feedbackTimer;
+  let api = null;
 
   function highlight(rect) {
     box.hidden = !rect;
@@ -659,15 +686,19 @@
     document.removeEventListener("focusin", onFocus, true);
     window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", placeComposer);
+    window.removeEventListener("unhandledrejection", swallowInvalidated);
+    window.removeEventListener("error", swallowInvalidated, true);
     try {
       chrome.runtime.onMessage.removeListener(onMessage);
       chrome.storage.onChanged.removeListener(onThemeChanged);
     } catch {}
     const restoreFocus = document.activeElement === root;
-    root.remove();
+    try {
+      root.remove();
+    } catch {}
     if (restoreFocus)
       previousFocus?.focus?.({ preventScroll: true });
-    if (globalThis.__opc_selection === api)
+    if (api && globalThis.__opc_selection === api)
       globalThis.__opc_selection = null;
   }
   function exit() {
@@ -723,6 +754,6 @@
     ui.adoptedStyleSheets = [theme, overlay];
     themeRoot.hidden = false;
   }
-  const api = { cleanup, mount };
+  api = { cleanup, mount };
   globalThis.__opc_selection = api;
 })();

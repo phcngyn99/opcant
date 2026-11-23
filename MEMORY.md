@@ -295,6 +295,8 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.6.3 → 1.6.4 covers injected selection surviving extension reload
   (Extension context invalidated).
 - 1.6.4 → 1.6.5 covers bare `pick.then` rejection on free-form drag after reload.
+- 1.6.5 → 1.6.6 adds window unhandledrejection/error swallow for invalidated
+  contexts (chrome-extensions guidance).
 
 ## 2026-11-23 — Send button energy hover
 
@@ -311,3 +313,8 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   when the context is gone. User still needs a page refresh for a fresh inject.
 - Free-form drag used `pick.then(...)` without a catch; that still threw
   uncaught at pointerup after reload. All pick chains go through `trackPick`.
+- Last line of defense: window `unhandledrejection` + capture `error` listeners
+  call preventDefault and tear down the overlay when the message matches
+  Extension context invalidated. Orphan scripts after reload no longer spam the
+  page console once this version is the one still running; older injects on an
+  unreloaded tab can only die after a hard page refresh.
