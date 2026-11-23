@@ -176,12 +176,27 @@
         outline: none;
         box-shadow: inset 0 0 0 1px var(--color-icon-orange);
       }
+      form { position: fixed; }
       .actions {
         display: flex;
         justify-content: flex-end;
         gap: var(--spacing-2);
         margin-block-start: var(--spacing-3);
       }
+      .cancel {
+        position: absolute;
+        top: var(--spacing-2);
+        right: var(--spacing-2);
+        z-index: 2;
+        width: 28px;
+        min-height: 28px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+      }
+      .cancel:hover:not(:disabled) { background: var(--color-background-muted); }
       button {
         flex: none;
         border-radius: var(--radius-element);
@@ -209,11 +224,14 @@
       }
       .add-split button[type="submit"] {
         border-radius: var(--radius-element) 0 0 var(--radius-element);
-        min-width: 0;
-        padding-inline-end: var(--spacing-2);
+        min-width: 5.75rem;
+        width: 5.75rem;
+        justify-content: space-between;
+        padding-inline: var(--spacing-2);
         background: transparent;
         color: inherit;
         gap: var(--spacing-2);
+        box-sizing: border-box;
       }
       .add-split:not(.is-disabled) button[type="submit"]:hover:not(:disabled) {
         background: color-mix(in srgb, var(--color-icon-orange) 88%, var(--color-background-surface));
@@ -227,16 +245,20 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 0;
-        padding: 1px 6px;
+        min-width: 2.1rem;
+        width: 2.1rem;
+        padding: 1px 0;
         border-radius: 999px;
         background: color-mix(in srgb, var(--color-on-accent) 16%, transparent);
         color: inherit;
-        font-size: 10px;
+        font-size: 9px;
         font-weight: var(--font-weight-semibold, 600);
-        letter-spacing: 0.04em;
+        letter-spacing: 0.03em;
         line-height: 1.15;
         text-transform: uppercase;
+        overflow: hidden;
+        text-overflow: clip;
+        white-space: nowrap;
       }
       .add-split.is-disabled .add-mode-pill {
         background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent);
@@ -290,10 +312,16 @@
         text-align: left;
         cursor: pointer;
       }
-      .add-mode-option:hover,
-      .add-mode-option[aria-checked="true"] {
-        background: color-mix(in srgb, var(--color-on-accent) 16%, transparent);
+      .add-mode-option:hover {
+        background: color-mix(in srgb, #000 55%, transparent);
+        color: #fff;
       }
+      .add-mode-option:hover .check { color: #fff; }
+      .add-mode-option[aria-checked="true"] {
+        background: color-mix(in srgb, #000 35%, transparent);
+        color: #fff;
+      }
+      .add-mode-option[aria-checked="true"] .check { color: #fff; }
       .add-mode-option .check { width: 12px; opacity: 0; color: var(--color-on-accent); }
       .add-mode-option[aria-checked="true"] .check { opacity: 1; }
       .cancel svg { display: block; width: 16px; height: 16px; }
@@ -334,7 +362,6 @@
             </button>
             <div class="add-mode-menu" role="menu" aria-label="Annotation target" data-open="false" hidden>
               <button type="button" class="add-mode-option" role="menuitemradio" data-mode="main" aria-checked="true"><span>Main</span><span class="check" aria-hidden="true">✓</span></button>
-              <button type="button" class="add-mode-option" role="menuitemradio" data-mode="fork" aria-checked="false"><span>Fork</span><span class="check" aria-hidden="true">✓</span></button>
               <button type="button" class="add-mode-option" role="menuitemradio" data-mode="subagent" aria-checked="false"><span>Sub</span><span class="check" aria-hidden="true">✓</span></button>
             </div>
           </div>
@@ -380,13 +407,13 @@
   const modeMenu = ui.querySelector(".add-mode-menu");
   const modeOptions = Array.from(ui.querySelectorAll(".add-mode-option"));
   const errorText = ui.querySelector(".error");
-  const MODE_LABEL = { main: "Main", fork: "Fork", subagent: "Sub" };
+  const MODE_LABEL = { main: "Main", subagent: "Sub" };
   let targetMode = "main";
   function currentTargetMode() {
-    return targetMode === "fork" || targetMode === "subagent" ? targetMode : "main";
+    return targetMode === "subagent" ? "subagent" : "main";
   }
   function setTargetMode(mode) {
-    targetMode = mode === "fork" || mode === "subagent" ? mode : "main";
+    targetMode = mode === "subagent" ? "subagent" : "main";
     if (addSplit)
       addSplit.dataset.mode = targetMode;
     if (modePill)

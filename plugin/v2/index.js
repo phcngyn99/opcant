@@ -341,6 +341,8 @@ export default {
         files.push({ uri: pathToFileURL(filePath).href, name: filename })
       }
       lastAnnotation = { ok: null, sessionId: sessionID, phase: "received", time: new Date().toISOString() }
+      const prior = activities.get(sessionID)
+      if (!prior || prior.state !== "working") setActivity(sessionID, "queued")
       await ctx.session.prompt({ sessionID, text, files, delivery: "queue" })
       lastAnnotation = { ok: true, sessionId: sessionID, time: new Date().toISOString() }
     }
@@ -375,8 +377,31 @@ export default {
         }
         if (req.method === "GET" && url.pathname === "/activity") {
           const sessionID = url.searchParams.get("sessionId")
+          const tabIdRaw = url.searchParams.get("tabId")
+          const tabId = tabIdRaw != null && tabIdRaw !== "" ? Number(tabIdRaw) : null
+          if (Number.isInteger(tabId)) {
+            const claim = claims.get(tabId)
+            if (!claim?.sessionId) {
+              return sendJson(res, 200, { sessionId: null, activity: null, activities: [], claimed: false }, origin)
+            }
+            const ids = [claim.sessionId, ...(Array.isArray(claim.trackedSessionIds) ? claim.trackedSessionIds : [])]
+            const unique = [...new Set(ids.filter((id) => typeof id === "string" && id))]
+            const list = unique.map((id) => activityFor(id)).filter(Boolean)
+            const rank = { working: 4, queued: 3, failed: 2, done: 1, cancelled: 0 }
+            list.sort((a, b) => (rank[b.state] || 0) - (rank[a.state] || 0) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+            return sendJson(res, 200, {
+              sessionId: claim.sessionId,
+              activity: list[0] || null,
+              activities: list.slice(0, 8),
+              trackedSessionIds: unique,
+              claimed: true,
+            }, origin)
+          }
           if (sessionID) {
-            const claimForSession = [...claims.values()].find((claim) => claim.sessionId === sessionID)
+            const claimForSession = [...claims.values()].find((claim) => {
+              if (claim.sessionId === sessionID) return true
+              return Array.isArray(claim.trackedSessionIds) && claim.trackedSessionIds.includes(sessionID)
+            })
             return sendJson(res, 200, {
               sessionId: sessionID,
               activity: activityFor(sessionID),
@@ -430,19 +455,27 @@ export default {
           const body = await readJson(req)
           if (!isTabId(body.tabId) || !body.annotation || typeof body.annotation !== "object") throw new Error("tabId and annotation are required")
           const claim = claims.get(Number(body.tabId))
-          const sessionID = typeof body.sessionId === "string" ? body.sessionId : claim?.sessionId
-          if (!sessionID) throw new Error("Link this tab to an OpenCode session first")
-          await submitAnnotation(sessionID, { ...body.annotation, tabId: Number(body.tabId) })
+          if (!claim?.sessionId) throw new Error("Link this tab to an OpenCode session first")
+          const targetSessionID = typeof body.sessionId === "string" && body.sessionId ? body.sessionId : claim.sessionId
+          await submitAnnotation(targetSessionID, { ...body.annotation, tabId: Number(body.tabId) })
           const now = new Date().toISOString()
-          claims.set(Number(body.tabId), { ...(claim || {}), sessionId: sessionID, claimedAt: claim?.claimedAt || now, lastSeenAt: now })
-          return sendJson(res, 200, { ok: true, sessionId: sessionID }, origin)
+          const tracked = Array.isArray(claim.trackedSessionIds) ? claim.trackedSessionIds.slice() : []
+          if (targetSessionID !== claim.sessionId && !tracked.includes(targetSessionID)) tracked.push(targetSessionID)
+          claims.set(Number(body.tabId), {
+            ...claim,
+            sessionId: claim.sessionId,
+            claimedAt: claim.claimedAt || now,
+            lastSeenAt: now,
+            trackedSessionIds: tracked.slice(-8),
+          })
+          return sendJson(res, 200, { ok: true, sessionId: targetSessionID, claimSessionId: claim.sessionId }, origin)
         }
         if (req.method === "POST" && url.pathname === "/session/ensure-target") {
           const body = await readJson(req)
           const parentSessionId = typeof body.parentSessionId === "string" ? body.parentSessionId : ""
-          const mode = body.mode === "fork" || body.mode === "subagent" ? body.mode : ""
+          const mode = body.mode === "subagent" ? body.mode : ""
           if (!parentSessionId || parentSessionId.startsWith("plugin:v2:")) throw new Error("parentSessionId is required")
-          if (!mode) throw httpError(400, "mode must be fork or subagent")
+          if (!mode) throw httpError(400, "mode must be subagent")
           const sessionId = await ensureTargetSession(parentSessionId, mode)
           return sendJson(res, 200, { ok: true, sessionId, mode }, origin)
         }
