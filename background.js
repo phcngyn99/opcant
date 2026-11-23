@@ -1368,9 +1368,9 @@ async function captureSelection(tabId, session) {
   if (session.element.tag === "viewport")
     return shot;
   const padding = session.element.tag === "region" ? 0 : 12;
-  const cropped = await cropScreenshot(tabId, shot, session.element.rect, session.viewport, padding, session.element.points);
-  if (!cropped && session.element.points)
-    throw new Error("Could not crop the shape. Pick it again.");
+  const cropped = await cropScreenshot(tabId, shot, session.element.rect, session.viewport, padding);
+  if (!cropped && session.element.tag === "region")
+    throw new Error("Could not crop the area. Pick it again.");
   return cropped || shot;
 }
 async function submitPanelAnnotation(tabId, message) {
@@ -2447,7 +2447,7 @@ async function disconnectTab(tab) {
   });
   return true;
 }
-async function cropScreenshot(tabId, dataUrl, rect, viewport, padding = 12, points = null) {
+async function cropScreenshot(tabId, dataUrl, rect, viewport, padding = 12) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
@@ -2457,8 +2457,8 @@ async function cropScreenshot(tabId, dataUrl, rect, viewport, padding = 12, poin
     const results = await chrome.scripting.executeScript({
       target: { tabId },
       world: "ISOLATED",
-      func: (source, rectArg, viewportArg, pad, vertices) => globalThis.__opc_cropDataUrl(source, rectArg, viewportArg, pad, vertices),
-      args: [dataUrl, rect, viewport, padding, points]
+      func: (source, rectArg, viewportArg, pad) => globalThis.__opc_cropDataUrl(source, rectArg, viewportArg, pad),
+      args: [dataUrl, rect, viewport, padding]
     });
     return results[0]?.result || null;
   } catch {

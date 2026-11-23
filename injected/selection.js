@@ -7,7 +7,7 @@
   document.querySelectorAll('[id="__opc_selection_root"]').forEach((node) => node.remove());
   const root = document.createElement("div");
   root.id = "__opc_selection_root";
-  root.style.cssText = "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;color-scheme:light dark!important";
+  root.style.cssText = "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;color-scheme:dark!important";
   const ui = root.attachShadow({ mode: "open" });
   const overlayCss = `
       * { box-sizing: border-box; }
@@ -48,14 +48,12 @@
         padding: var(--spacing-1) var(--spacing-1) var(--spacing-1) var(--spacing-3);
       }
       .toolbar { padding: var(--spacing-1); gap: var(--spacing-1); pointer-events: auto; }
-      .toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-1); padding-inline: var(--spacing-2); white-space: nowrap; }
+      .toolbar button { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-1); padding-inline: var(--spacing-2); white-space: nowrap; }
       .toolbar svg { flex: none; width: 16px; height: 16px; }
       .toolbar button[aria-pressed="true"] { background: var(--color-background-orange); color: var(--color-text-orange); }
       .toolbar .done { box-shadow: -1px 0 var(--color-border); border-radius: 0 var(--radius-element) var(--radius-element) 0; }
       .hint { position: absolute; top: calc(100% + var(--spacing-2)); left: 50%; transform: translateX(-50%); padding: var(--spacing-1) var(--spacing-2); background: var(--color-background-surface); border-radius: var(--radius-inner); box-shadow: 0 0 0 1px var(--color-border); white-space: nowrap; }
       .hint:empty { display: none; }
-      .shape { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-      .shape polygon { stroke: var(--color-icon-orange); stroke-width: 2px; fill: color-mix(in srgb, var(--color-background-orange) 40%, transparent); }
       .surface.free { cursor: crosshair; }
       .shortcut {
         color: var(--color-text-secondary);
@@ -64,7 +62,6 @@
         padding: 0 var(--spacing-1);
         font: var(--font-size-sm)/1.5 var(--font-family-body);
       }
-      .shape circle { fill: var(--color-background-surface); stroke: var(--color-icon-orange); stroke-width: 2px; }
       form {
         width: min(320px, calc(100vw - 2 * var(--spacing-3)));
         max-height: calc(100dvh - 2 * var(--spacing-3));
@@ -129,11 +126,10 @@
     <div data-astryx-theme="neutral" hidden>
       <div class="surface"></div>
       <div class="outline" hidden></div>
-      <svg class="shape" aria-hidden="true" hidden><polygon/><circle r="4"/></svg>
       <div class="toolbar" role="group" aria-label="Capture tools">
         <button type="button" class="element" aria-pressed="true" title="Pick an element">${glyph("m5 3 14 9-7 1-3 7z")}Pick</button>
         <button type="button" class="viewport" title="Capture the visible tab">${glyph("M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4")}Full screen</button>
-        <button type="button" class="free" aria-pressed="false" title="Click points to outline a shape">${glyph("m4 16 3-11 13 4-5 11z")}Free form</button>
+        <button type="button" class="free" aria-pressed="false" title="Click two opposite corners">${glyph("M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3")}Free form</button>
         <button type="button" class="done" aria-label="Done" title="Done (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         <div class="hint" role="status"></div>
       </div>
@@ -155,40 +151,24 @@
   const hint = ui.querySelector(".hint");
   const freeButton = ui.querySelector("button.free");
   const elementButton = ui.querySelector(".element");
-  const shape = ui.querySelector(".shape");
-  let points = null;
+  let free = false;
+  let corner = null;
   function setFree(active) {
-    points = active ? [] : null;
-    shape.setAttribute("hidden", "");
+    free = active;
+    corner = null;
     freeButton.setAttribute("aria-pressed", String(active));
     elementButton.setAttribute("aria-pressed", String(!active));
     surface.classList.toggle("free", active);
-    hint.textContent = active ? "Click corners" : "";
+    hint.textContent = active ? "Click first corner" : "";
     resetPointer();
   }
-  function drawShape(vertices) {
-    shape.removeAttribute("hidden");
-    shape.lastElementChild.setAttribute("cx", vertices[0].x);
-    shape.lastElementChild.setAttribute("cy", vertices[0].y);
-    shape.firstElementChild.setAttribute("points", vertices.map(({ x, y }) => `${x},${y}`).join(" "));
-  }
-  function finishShape() {
-    if (!points || points.length < 3) return;
-    const xs = points.map(p => p.x);
-    const ys = points.map(p => p.y);
-    const x = Math.min(...xs), y = Math.min(...ys);
-    const rect = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-    const area = points.reduce((sum, a, i) => {
-      const b = points[(i + 1) % points.length];
-      return sum + a.x * b.y - b.x * a.y;
-    }, 0);
-    if (rect.width < 4 || rect.height < 4 || Math.abs(area) < 8) {
-      hint.textContent = "Pick a wider shape";
-      return;
-    }
-    drawShape(points);
-    lock({ tag: "region", points, rect });
-    highlight(null);
+  function rectangleTo(point) {
+    return {
+      x: Math.min(corner.x, point.x),
+      y: Math.min(corner.y, point.y),
+      width: Math.abs(point.x - corner.x),
+      height: Math.abs(point.y - corner.y)
+    };
   }
   const doneButton = ui.querySelector(".done");
   const surface = ui.querySelector(".surface");
@@ -206,7 +186,7 @@
   document.documentElement.appendChild(root);
 
   function setTheme(theme) {
-    root.style.setProperty("color-scheme", theme === "light" || theme === "dark" ? theme : "light dark", "important");
+    root.style.setProperty("color-scheme", theme === "light" || theme === "dark" ? theme : "dark", "important");
   }
   function onThemeChanged(changes, area) {
     if (area === "local" && changes.theme)
@@ -313,7 +293,7 @@
     if (lockedRect || !event.isPrimary || event.button !== 0)
       return;
     event.preventDefault();
-    pointer = { id: event.pointerId, x: Math.round(event.clientX), y: Math.round(event.clientY) };
+    pointer = { id: event.pointerId, ...eventPoint(event) };
     surface.setPointerCapture(event.pointerId);
   }
   function onPointerMove(event) {
@@ -324,11 +304,15 @@
         pointer.moved = true;
       return;
     }
-    if (points) {
-      if (points.length) drawShape([...points, { x: event.clientX, y: event.clientY }]);
+    if (free) {
+      if (corner)
+        highlight(rectangleTo(eventPoint(event)));
       return;
     }
     highlight(elementAt(event)?.getBoundingClientRect());
+  }
+  function eventPoint(event) {
+    return { x: Math.round(event.clientX), y: Math.round(event.clientY) };
   }
   function movedFromPress(event) {
     return Math.max(Math.abs(event.clientX - pointer.x), Math.abs(event.clientY - pointer.y)) >= 5;
@@ -344,16 +328,16 @@
     resetPointer();
     if (moved)
       return;
-    if (points) {
-      const point = { x: Math.round(event.clientX), y: Math.round(event.clientY) };
-      if (points.length >= 3 && Math.hypot(point.x - points[0].x, point.y - points[0].y) <= 8) {
-        finishShape();
+    if (free) {
+      const point = eventPoint(event);
+      if (!corner) {
+        corner = point;
+        hint.textContent = "Click opposite corner";
         return;
       }
-      ui.activeElement?.blur();
-      points.push(point);
-      drawShape(points);
-      hint.textContent = points.length >= 3 ? "Click first point or press Enter" : "Click next corner";
+      const rect = rectangleTo(point);
+      if (rect.width >= 4 && rect.height >= 4)
+        lock({ tag: "region", rect });
       return;
     }
     const element = elementAt(event);
@@ -474,7 +458,7 @@
     if (lockedRect)
       return;
     const element = pageFocusTarget();
-    if (points) return;
+    if (free) return;
     hint.textContent = element ? "Enter to pick" : "";
     highlight(element?.getBoundingClientRect());
   }
@@ -486,7 +470,7 @@
       event.stopImmediatePropagation();
       if (lockedRect)
         void cancelDraft();
-      else if (points)
+      else if (free)
         setFree(false);
       else
         exit();
@@ -494,12 +478,7 @@
     }
     if (lockedRect || event.key !== "Enter" || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
       return;
-    if (points && !ui.activeElement?.matches("button:focus-visible")) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      finishShape();
-      return;
-    }
+    if (free) return;
     const element = pageFocusTarget();
     if (!element)
       return;
@@ -568,7 +547,7 @@
   surface.addEventListener("pointerup", onPointerUp);
   surface.addEventListener("lostpointercapture", () => { if (pointer) resetPointer(); });
   surface.addEventListener("pointerleave", () => { if (!pointer && !lockedRect) highlight(null); });
-  surface.addEventListener("wheel", (event) => { if (lockedRect || points?.length) event.preventDefault(); }, { passive: false });
+  surface.addEventListener("wheel", (event) => { if (lockedRect || corner) event.preventDefault(); }, { passive: false });
   surface.addEventListener("contextmenu", (event) => event.preventDefault());
   ui.addEventListener("click", (event) => event.stopPropagation());
   ui.addEventListener("keydown", (event) => event.stopPropagation());
@@ -578,7 +557,7 @@
     lock({ tag: "viewport", rect: { x: 0, y: 0, width, height } });
   });
   elementButton.addEventListener("click", () => setFree(false));
-  freeButton.addEventListener("click", () => setFree(!points));
+  freeButton.addEventListener("click", () => setFree(!free));
   doneButton.addEventListener("click", exit);
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);

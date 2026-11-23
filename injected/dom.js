@@ -94,7 +94,7 @@ globalThis.__opc_makeDockable = function makeDockable(overlay, options = {}) {
   overlay.__opcDockApi = { applyDockPosition };
   return overlay.__opcDockApi;
 };
-globalThis.__opc_cropDataUrl = function cropDataUrl(dataUrl, rect, viewport, padding, points) {
+globalThis.__opc_cropDataUrl = function cropDataUrl(dataUrl, rect, viewport, padding) {
   const pad = Number.isFinite(padding) ? padding : 8;
   if (!dataUrl || !rect || !viewport)
     return Promise.resolve(null);
@@ -135,17 +135,6 @@ globalThis.__opc_cropDataUrl = function cropDataUrl(dataUrl, rect, viewport, pad
         if (!context) {
           resolve(null);
           return;
-        }
-        if (points) {
-          context.beginPath();
-          points.forEach(({ x, y }, index) => {
-            const px = x * scaleX - cropX;
-            const py = y * scaleY - cropY;
-            if (index === 0) context.moveTo(px, py);
-            else context.lineTo(px, py);
-          });
-          context.closePath();
-          context.clip();
         }
         context.drawImage(image, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
         resolve(canvas.toDataURL("image/png"));

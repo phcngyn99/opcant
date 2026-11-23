@@ -1,6 +1,6 @@
 const state = {
   loading: true,
-  theme: "light",
+  theme: "dark",
   queueMenu: false,
   queueOpen: true,
   historyOpen: true,
@@ -312,12 +312,7 @@ function applyActivityChange(previousState) {
   state.activityFreshTimer = setTimeout(() => {
     state.activityFresh = false;
   }, 400);
-  if (!state.claim || document.hidden)
-    return;
-  if (nextState === "done")
-    toast("success", `${agentLabel(state.claim.agent)} finished`, 3000);
-  else
-    toast("error", `${agentLabel(state.claim.agent)} reported a failure`, 5000);
+
 }
 
 async function disconnectTab() {
@@ -393,21 +388,16 @@ async function sendQueue() {
       return;
     const response = await sendPanelMessage({ type: "send_queued_annotations" });
     if (response?.ok) {
-      const sent = response.sent || 0;
       state.sendFailed = null;
-      const agent = agentLabel(state.claim?.agent);
-      toast("success", sent === 1 ? `Sent 1 annotation to ${agent}` : `Sent ${sent} annotations to ${agent}`);
     } else {
       state.sendFailed = {
         sent: response?.sent || 0,
         failed: response?.failed || state.queue.length,
         error: response?.error || "Failed to send annotations"
       };
-      toast("error", response?.error || "Failed to send annotations.");
     }
   } catch (error) {
     state.sendFailed = { sent: 0, failed: state.queue.length, error: error?.message || String(error) };
-    toast("error", error?.message || String(error));
   } finally {
     state.pending = false;
     render();
@@ -607,7 +597,7 @@ function formatRelative(ts) {
 
 function toastNode() {
   return h("div", {
-    className: `toast ${state.toast.kind}`,
+    className: `inline-notice ${state.toast.kind}`,
     text: state.toast.text,
     attrs: { role: state.toast.kind === "error" ? "alert" : "status" }
   });
@@ -678,7 +668,7 @@ function permissionNode() {
 function actionNode() {
   const selection = state.selection;
   if (selection?.phase === "hover") {
-    return h("div", { className: "picking" }, [
+    return h("div", { className: "picking capture-action" }, [
       icon("crosshair"),
       h("div", { className: "grow", text: "Pick on page" }),
       h("button", {
@@ -694,7 +684,7 @@ function actionNode() {
   const hasQueue = state.queue.length > 0;
   return h("div", { className: "row" }, [
     h("button", {
-      className: `btn grow${hasQueue ? "" : " primary"}`,
+      className: `btn grow capture-action${hasQueue ? "" : " primary"}`,
       attrs: { type: "button" },
       on: { click: startAnnotation }
     }, [icon("crosshair"), h("span", { text: "Annotate" })])
@@ -703,14 +693,12 @@ function actionNode() {
 
 function sendBarNode() {
   const count = state.queue.length;
-  if (!count)
-    return null;
   const label = state.pending ? "Sending…" : "Send";
   return h("div", { className: "send-bar" }, [
     h("button", {
       className: "btn full send",
       attrs: { type: "button", title: `Send ${count} ${count === 1 ? "annotation" : "annotations"}` },
-      disabled: state.pending,
+      disabled: !count || state.pending,
       on: { click: sendQueue }
     }, [icon("send"), h("span", { text: label })])
   ]);
@@ -953,20 +941,22 @@ function historyItemNode(attempt) {
   }
   const summary = historySummary(snapshots, totalCount);
   return h("div", { className: `history-item ${status}` }, [
-    h("span", { className: `history-mark ${status}`, text: badge.mark, attrs: { "aria-hidden": "true" } }),
-    h("div", {}, [
+    h("div", { className: `history-mark ${status}`, attrs: { "aria-hidden": "true" } }, [status === "sent" ? icon("check") : badge.mark]),
+    h("div", { className: "history-content" }, [
       h("div", { className: "history-summary", text: summary, attrs: { title: summary } }),
       h("div", { className: "history-meta", text: meta, attrs: { title: stamp || null } }),
       error,
       retry
     ]),
-    h("button", {
-      className: "icon-btn",
-      text: "×",
-      attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
-      disabled: state.pending,
-      on: { click: () => clearHistoryAttempt(attempt) }
-    })
+    h("div", { className: "history-dismiss" }, [
+      h("button", {
+        className: "icon-btn",
+        text: "×",
+        attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
+        disabled: state.pending,
+        on: { click: () => clearHistoryAttempt(attempt) }
+      })
+    ])
   ]);
 }
 
@@ -1149,6 +1139,8 @@ function linkedChatNode() {
 function connectedNode() {
   const root = h("div", { className: "contents" });
   root.appendChild(h("div", { className: "chat-header" }, [linkedChatNode()]));
+  if (state.toast)
+    root.appendChild(toastNode());
   const permission = permissionNode();
   if (permission)
     root.appendChild(permission);
@@ -1197,8 +1189,8 @@ function buildUI() {
     root.appendChild(sessionsNode());
   if (state.lightbox)
     root.appendChild(lightboxNode());
-  if (state.toast)
-    root.appendChild(toastNode());
+  if (!state.claim && state.toast)
+    root.prepend(toastNode());
   return root;
 }
 
@@ -1305,24 +1297,16 @@ const THEME_ORDER = ["light", "dark"];
 const THEME_LABEL = { light: "Light", dark: "Dark" };
 
 function applyTheme(theme) {
-  state.theme = THEME_ORDER.includes(theme) ? theme : systemTheme();
+  state.theme = THEME_ORDER.includes(theme) ? theme : "dark";
   document.documentElement.dataset.theme = state.theme;
-}
-
-function systemTheme() {
-  try {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    return "light";
-  }
 }
 
 async function readTheme() {
   try {
     const stored = await chrome.storage?.local?.get?.("theme");
-    return stored?.theme || systemTheme();
+    return stored?.theme || "dark";
   } catch {
-    return systemTheme();
+    return "dark";
   }
 }
 

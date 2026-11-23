@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-astryx-theme="neutral">
+<html data-astryx-theme="neutral" data-theme="dark">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,7 @@
         --spacing-5: 1.25rem;
         --spacing-6: 1.5rem;
         --spacing-8: 2rem;
-        --paper: color-mix(in srgb, var(--color-background-orange) 17%, var(--color-background-surface));
+        --paper: light-dark(color-mix(in srgb, var(--color-background-orange) 17%, var(--color-background-surface)), var(--color-background-body));
         --surface: var(--color-background-surface);
         --field: var(--color-background-surface);
         --ink: var(--color-text-primary);
@@ -65,7 +65,6 @@
       .root { display: flex; flex-direction: column;
         min-height: calc(100dvh - 2 * var(--spacing-4)); gap: var(--spacing-4);
       }
-      .root:has(.send-bar) .toast { bottom: calc(2 * var(--spacing-8) + var(--spacing-4)); }
       .section { display: flex; flex-direction: column; margin-top: var(--spacing-2);
         gap: var(--spacing-3); min-width: 0;
       }
@@ -141,23 +140,14 @@
       .icon-btn:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
       .icon-btn:disabled { color: var(--ink-2); cursor: default; }
 
-      .toast {
-        position: fixed;
-        left: var(--spacing-4);
-        right: var(--spacing-4);
-        bottom: var(--spacing-4);
-        z-index: 100;
-        max-width: calc(420px - 2 * var(--spacing-4));
-        margin-inline: auto;
+      .inline-notice {
         overflow-wrap: anywhere;
-        padding: var(--spacing-3) var(--spacing-3);
-        border-radius: var(--r-lg);
-        font-weight: 650;
-        background: var(--surface); color: var(--ink); box-shadow: var(--shadow-high);
+        padding: var(--spacing-2) var(--spacing-3);
+        border-radius: var(--r);
+        background: var(--surface);
+        color: var(--ink);
       }
-      .toast.error {  box-shadow: var(--shadow-low);
-        background: var(--red-tint); color: var(--red-ink);
-      }
+      .inline-notice.error { background: var(--red-tint); color: var(--red-ink); }
       .count {
         min-width: 20px;
         padding: var(--spacing-1) var(--spacing-2);
@@ -202,11 +192,12 @@
       .permission-card { background: var(--peri-tint); }
       .permission-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+      .capture-action { min-height: 36px; }
       .picking {
         display: flex;
         align-items: center;
         gap: var(--spacing-2);
-        padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-3);
+        padding: 0 var(--spacing-2) 0 var(--spacing-3);
         box-shadow: none;
         border-radius: var(--r-lg);
         background: var(--peri-tint);
@@ -399,8 +390,8 @@
 
       .history-item {
         display: grid;
-        grid-template-columns: 24px minmax(0, 1fr) 28px;
-        align-items: start;
+        grid-template-columns: 28px minmax(0, 1fr) 28px;
+        align-items: center;
         gap: var(--spacing-2);
         border-radius: var(--r-lg);
         padding: var(--spacing-2);
@@ -419,13 +410,14 @@
         color: var(--ink-2);
         font: var(--font-size-sm)/1.4 var(--sans);
       }
-      .history-item > .icon-btn { width: 28px; height: 24px; }
+      .history-content { min-width: 0; }
+      .history-dismiss .icon-btn { width: 28px; height: 28px; }
       .history-item .btn { margin-top: var(--spacing-2); }
       .history-mark {
         display: grid;
         place-items: center;
-        width: 24px;
-        height: 24px;
+        width: 28px;
+        height: 28px;
         border-radius: var(--r-sm);
         font: 600 var(--font-size-sm)/1 var(--sans);
       }
