@@ -46,27 +46,33 @@ after changing browser code.
 
 1. Open an HTTP or HTTPS page on the same computer as OpenCode. Click the
    extension icon or press **Alt+Shift+A**.
-2. Pick a chat. **Annotate** starts selection mode and may ask for site
+2. Pick a chat. **Pick** starts selection mode and may ask for site
    access. Chrome needs screenshot access to capture the page.
 3. Click an element or choose **Full screen** for the entire
    visible tab. Choose **Free form** to capture a rectangle.
-   Drag to draw the rectangle, then drag inside it to move it. To select by keyboard, **Tab** to
-   a page control and press **Enter**.
-4. Write beside the selection. **Add** or **Enter** queues the comment.
-   **Shift+Enter** inserts a newline. **Esc** discards the draft.
+   Drag to draw the rectangle and dim the rest of the page. Drag inside the
+   rectangle to move it. To pick an element with the keyboard, **Tab** to a
+   page control and press **Enter**.
+4. Write in the on-page note box. **Full screen** places it at bottom center.
+   **Add** or **Enter** queues the comment. **Shift+Enter** inserts a newline.
+   Use **×** or **Esc** to discard the draft.
 5. Add more comments, or choose **Done** to exit annotation mode. Open a
    thumbnail if you need to inspect the crop. Click a queued comment to edit it. Autosave keeps the editor open while you
    type. Blur or **Cmd+Enter** or **Ctrl+Enter** ends the edit. **Esc** discards
    changes since the last successful save.
 6. Choose **Send** in the panel. If delivery fails, retry or use **Copy
-   unsent**. Successfully delivered items leave the queue.
+   unsent**. Successfully delivered items leave the queue. **Send** stays
+   visible and is disabled when the queue is empty.
 
 Menus and controls:
 
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
-- **Copy all** and **Clear queue** are in the queue menu.
-- The theme button switches between light and dark in the panel and on the page.
+- **Clear queue** is in the queue menu.
+- Click a **Sent** row to expand its details. Recent screenshots are available
+  while the panel stays open. **×** clears the extension’s send record.
+- Dark is the default. The theme button switches the panel and page controls
+  between light and dark.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
   at `chrome://extensions/shortcuts`.
 

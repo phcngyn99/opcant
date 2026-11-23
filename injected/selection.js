@@ -28,6 +28,10 @@
         box-shadow: inset 0 0 0 2px var(--color-icon-orange), 0 0 0 1px var(--color-border);
       }
       .outline.locked { background: transparent; }
+      .outline.area {
+        background: transparent;
+        box-shadow: inset 0 0 0 2px var(--color-icon-orange), 0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 48%));
+      }
       .toolbar, form {
         position: fixed;
         pointer-events: auto;
@@ -115,6 +119,7 @@
       button:hover:not(:disabled) { background: var(--color-background-muted); }
       button[type="submit"]:not(:disabled) { background: color-mix(in srgb, var(--color-icon-orange) 78%, var(--color-background-surface)); color: var(--color-on-accent); }
       button[type="submit"]:hover:not(:disabled) { filter: brightness(1.12); }
+      .cancel svg { display: block; width: 16px; height: 16px; }
       button:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
       :focus-visible { outline: 2px solid var(--color-icon-orange); outline-offset: 2px; }
       .error { color: var(--color-text-red); margin: var(--spacing-2) 0 0; }
@@ -141,7 +146,7 @@
         <textarea rows="2" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
-          <button type="button" class="cancel" title="Discard draft (Esc)">Cancel</button>
+          <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
           <button type="submit" title="Add annotation (Enter)" disabled><span>Add</span> <kbd class="shortcut" aria-hidden="true">↵</kbd></button>
         </div>
       </form>
@@ -272,6 +277,7 @@
 
   function highlight(rect) {
     box.hidden = !rect;
+    box.classList.toggle("area", free && Boolean(rect));
     if (!rect)
       return;
     box.style.left = `${rect.x}px`;

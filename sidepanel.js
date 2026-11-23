@@ -18,6 +18,7 @@ const state = {
   lastSignature: null,
   queue: [],
   history: [],
+  openAttemptId: null,
   selection: null,
   sessions: null,
   sessionsContext: null,
@@ -222,6 +223,8 @@ async function saveQueueEdit(finish = true) {
   }
 }
 
+const sentPreviews = new Map();
+
 async function loadQueueShots() {
   const wanted = state.queue.filter((entry) => entry?.hasScreenshot && entry.id && !state.queueShots[entry.id]);
   if (!wanted.length)
@@ -386,7 +389,15 @@ async function sendQueue() {
     state.editTimer = null;
     if (!await saveQueueEdit() || !await queueEditSave.then(() => true, () => false))
       return;
+    await loadQueueShots();
+    const previews = { ...state.queueShots };
     const response = await sendPanelMessage({ type: "send_queued_annotations" });
+    for (const entry of response?.history?.snapshots?.slice(0, response.sent) || []) {
+      if (previews[entry.id])
+        sentPreviews.set(entry.id, previews[entry.id]);
+    }
+    while (sentPreviews.size > 12)
+      sentPreviews.delete(sentPreviews.keys().next().value);
     if (response?.ok) {
       state.sendFailed = null;
     } else {
@@ -681,13 +692,12 @@ function actionNode() {
   }
   if (selection)
     return null;
-  const hasQueue = state.queue.length > 0;
   return h("div", { className: "row" }, [
     h("button", {
-      className: `btn grow capture-action${hasQueue ? "" : " primary"}`,
+      className: "btn grow capture-action primary",
       attrs: { type: "button" },
       on: { click: startAnnotation }
-    }, [icon("crosshair"), h("span", { text: "Annotate" })])
+    }, [icon("crosshair"), h("span", { text: "Pick" })])
   ]);
 }
 
@@ -712,13 +722,13 @@ function selectionNode() {
     return null;
   const root = h("div", { className: "card" });
   const info = selection.element || {};
-  const path = info.tag === "viewport" ? "Full screen" : info.tag === "region"
-    ? `Area · ${info.rect?.width} × ${info.rect?.height}`
-    : `${info.tag || ""} ${info.selector || ""}`.trim() || "Selected element";
+  const label = info.tag === "viewport" ? "Full screen" : info.tag === "region"
+    ? "Area" : info.ariaLabel || info.text || info.tag || "Element";
+  const path = info.selector || label;
   root.appendChild(h("div", { className: "element-row" }, [
     h("button", {
       className: "element-info grow",
-      text: path,
+      text: label,
       attrs: { type: "button", title: `${path} — click to copy` },
       disabled: state.pending,
       on: {
@@ -733,14 +743,13 @@ function selectionNode() {
       }
     }),
     h("button", {
-      className: "btn small",
-      text: "Discard",
-      attrs: { type: "button", title: "Discard the draft and pick another target" },
+      className: "icon-btn",
+      text: "×",
+      attrs: { type: "button", title: "Discard draft", "aria-label": "Discard draft" },
       disabled: state.pending,
       on: { click: reselectElement }
     })
   ]));
-  root.appendChild(h("div", { className: "hint", text: "Write your comment on the page." }));
   if (selection.previewUrl)
     root.appendChild(h("button", {
       className: "selection-preview-button",
@@ -770,11 +779,6 @@ function queueNode() {
         on: { click: () => { state.queueMenu = !state.queueMenu; render(); } }
       }, [icon("more")]),
       state.queueMenu ? h("div", { className: "menu", attrs: { role: "menu" } }, [
-        h("button", {
-          className: "menu-item",
-          attrs: { type: "button", role: "menuitem", disabled: state.copying || state.pending },
-          on: { click: () => { state.queueMenu = false; copyUnsent(); } }
-        }, [icon("copy"), h("span", { text: "Copy all" })]),
         h("button", {
           className: "menu-item",
           attrs: { type: "button", role: "menuitem", disabled: state.pending },
@@ -906,6 +910,22 @@ function historySummary(snapshots, totalCount) {
   return text;
 }
 
+function sentDetailNode(entry) {
+  const preview = sentPreviews.get(entry.id);
+  const target = entry.tag === "viewport" ? "Full screen" : entry.tag === "region"
+    ? "Area" : entry.element?.ariaLabel || entry.element?.tag || entry.selector;
+  return h("div", { className: "sent-detail" }, [
+    h("div", { text: entry.comment || "No comment" }),
+    target ? h("div", { className: "history-meta", text: target, attrs: { title: entry.selector || null } }) : null,
+    entry.page?.url ? h("div", { className: "history-meta", text: entry.page.title || entry.page.url, attrs: { title: entry.page.url } }) : null,
+    preview ? h("button", {
+      className: "selection-preview-button",
+      attrs: { type: "button", "aria-label": "Enlarge sent screenshot" },
+      on: { click: () => { state.lightbox = preview; render(); } }
+    }, [h("img", { className: "selection-preview", attrs: { src: preview, alt: "Sent screenshot" } })]) : null
+  ]);
+}
+
 function historyItemNode(attempt) {
   const status = historyStatus(attempt);
   const badge = HISTORY_BADGES[status];
@@ -940,10 +960,17 @@ function historyItemNode(attempt) {
     }, [icon("send"), h("span", { text: "Retry" })]);
   }
   const summary = historySummary(snapshots, totalCount);
+  const expandable = status === "sent" && snapshots.length > 0;
+  const expanded = expandable && state.openAttemptId === attempt.attemptId;
   return h("div", { className: `history-item ${status}` }, [
     h("div", { className: `history-mark ${status}`, attrs: { "aria-hidden": "true" } }, [status === "sent" ? icon("check") : badge.mark]),
     h("div", { className: "history-content" }, [
-      h("div", { className: "history-summary", text: summary, attrs: { title: summary } }),
+      expandable ? h("button", {
+        className: "history-summary history-toggle",
+        attrs: { type: "button", title: summary, "aria-expanded": String(expanded) },
+        on: { click: () => { state.openAttemptId = expanded ? null : attempt.attemptId; render(); } }
+      }, [h("span", { text: summary }), icon("chevron")])
+        : h("div", { className: "history-summary", text: summary, attrs: { title: summary } }),
       h("div", { className: "history-meta", text: meta, attrs: { title: stamp || null } }),
       error,
       retry
@@ -956,7 +983,8 @@ function historyItemNode(attempt) {
         disabled: state.pending,
         on: { click: () => clearHistoryAttempt(attempt) }
       })
-    ])
+    ]),
+    expanded ? h("div", { className: "sent-details" }, snapshots.map(sentDetailNode)) : null
   ]);
 }
 

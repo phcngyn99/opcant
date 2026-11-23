@@ -28,25 +28,29 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
 ## Annotate a page
 
 1. Open the side panel and pick an OpenCode chat.
-2. Choose **Annotate**. Click an element or press **Tab**
+2. Choose **Pick**. Click an element or press **Tab**
    to focus a page control and **Enter** to select it. Choose **Full screen**
    to capture the entire visible tab. Choose **Free form** to capture a rectangle.
-   Drag to draw the rectangle, then drag inside it to move it.
-3. Write beside the selection. **Add** or **Enter** saves to the queue and
+   Drag to draw the rectangle. The surrounding page dims. Drag inside the
+   rectangle to move it.
+3. Write in the on-page note box. For **Full screen**, it opens at bottom center. **Add** or **Enter** saves to the queue and
    keeps annotation mode active. **Shift+Enter** inserts a newline.
-4. Choose **Done** to leave annotation mode. **Esc** discards the current draft
-   first, then exits annotation mode.
-5. Review the queue and choose **Send**. Rows show target names or area sizes.
+4. Use **×** to discard a draft. Choose **Done** to leave annotation mode.
+   **Esc** discards the current draft first, then exits annotation mode.
+5. Review the queue and choose **Send**. The button stays visible while
+   connected and is disabled when the queue is empty.
    Click a thumbnail to enlarge it. **Esc** closes the preview and returns focus.
    Click a comment to edit it. Autosave keeps the editor open during typing. Edits save after 700 ms, on blur, or on
    **Cmd+Enter** or **Ctrl+Enter**. **Esc** discards an edit.
+
+Expand a **Sent** row to see the comment and target details. Recent screenshots
+can be opened while the panel stays open.
 
 OpenCode permission requests for the connected chat appear in the side panel.
 Choose **Allow once** or **Deny**. Restart OpenCode after updating the plugin.
 
 Send waits for pending queue edits to save. Failed sends keep unsent comments and screenshots for retry. The queue menu
-offers **Copy all** and **Clear queue**. Use the theme button to switch
-between light and dark. The connected chat shows activity and a reload button
+offers **Clear queue**. Dark is the default. Use the theme button to switch to light. The connected chat shows activity and a reload button
 when OpenCode finishes.
 
 - **Alt+Shift+A** opens the panel.

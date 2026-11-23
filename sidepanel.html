@@ -411,8 +411,14 @@
         font: var(--font-size-sm)/1.4 var(--sans);
       }
       .history-content { min-width: 0; }
-      .history-dismiss .icon-btn { width: 28px; height: 28px; background: var(--color-background-red); color: var(--color-text-red); }
-      .history-dismiss .icon-btn:hover:not(:disabled) { background: var(--red-ink); color: var(--surface); }
+      .history-dismiss .icon-btn { width: 28px; height: 28px; background: transparent; }
+      .history-dismiss .icon-btn:hover:not(:disabled) { color: var(--red-ink); }
+      .history-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-1); width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+      .history-toggle span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .history-toggle .ic { flex: none; }
+      .history-toggle[aria-expanded="true"] .ic { transform: rotate(180deg); }
+      .sent-details { grid-column: 2 / -1; min-width: 0; display: grid; gap: var(--spacing-2); }
+      .sent-detail { display: grid; gap: var(--spacing-1); padding-block-start: var(--spacing-2); box-shadow: inset 0 1px var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
       .history-item .btn { margin-top: var(--spacing-2); }
       .history-mark {
         display: grid;

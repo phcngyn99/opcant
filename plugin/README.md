@@ -13,9 +13,10 @@ The package also retains its upstream OpenCode 1 entry point.
   `39240-39260`.
 - Accepts annotation batches one item at a time from the extension. Each item
   becomes a queued prompt in the selected OpenCode chat.
-- Attaches a cropped screenshot and includes the comment, page URL and title,
+- Attaches an element crop, rectangle crop, or full visible-tab screenshot and includes the comment, page URL and title,
   viewport, and target. Element prompts include DOM metadata. Area prompts
-  include the rectangle and screenshot.
+  include the rectangle and screenshot. Full-screen prompts include the
+  visible tab and its viewport dimensions.
 - Writes the image into an annotation directory under `XDG_RUNTIME_DIR` or the
   operating system's temporary directory. It prunes images older than seven
   days on startup.

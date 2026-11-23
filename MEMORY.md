@@ -255,3 +255,12 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   polls while visible and supports explicit Allow once and Deny replies.
 - The Full screen action queues the entire visible Chrome tab through the
   existing annotation editor and clean screenshot path.
+
+## 2026-11-23 — crop and sent details
+
+- Pick is the primary panel action. Free form draws and moves a rectangle;
+  the surrounding page dims and the overlay is hidden during capture.
+- Full screen places the composer at bottom center. Send stays visible when
+  the linked chat has an empty queue.
+- Sent rows expand to show annotation details. The panel keeps up to 12 recent
+  sent screenshots in memory. Send history in browser storage holds metadata.

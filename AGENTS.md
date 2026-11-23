@@ -55,12 +55,14 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
 - Activity chip states: queued, working, done, failed, cancelled. Terminal states
   show no relative time.
 - Reload pill appears only when a run finishes.
-- Theme toggle is two-state, remembered in `chrome.storage.local`.
+- Dark is the default. Theme choice is remembered in `chrome.storage.local`.
 - Picker sorts running chats first. Rows are never grayed out: the plugin's
   `running` flag can be stale, and dimming a live chat is worse than showing
   every row the same.
-- `Clear queue` and `Copy all` stay enabled when idle; `Clear queue` refreshes
-  panel state after draining.
+- `Clear queue` refreshes panel state after draining. `Copy unsent` remains
+  available after failed delivery. Send stays visible while connected.
+- Sent records expand to show annotation details. Recent sent screenshots
+  live in panel memory.
 - Header stays one line at 340px.
 
 ## Background messages
