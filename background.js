@@ -54,7 +54,7 @@ function broadcastPanelChanged() {
   } catch {}
 }
 function normalizeTargetMode(value) {
-  return value === "fork" || value === "subagent" ? value : "main";
+  return value === "subagent" ? "subagent" : "main";
 }
 function toQueueSummary(entry) {
   const element = entry?.element || null;
@@ -1464,17 +1464,19 @@ async function pollAgentActivity(claimedTabs) {
   await Promise.allSettled(entries.map(async ([tabId, claim]) => {
     if (!claim?.baseUrl || !claim?.sessionId)
       return;
-    const activity = await fetchClaimActivity(claim);
+    const activity = await fetchClaimActivity(claim, tabId);
     if (!activity?.state)
       return;
-    const key = `${claim.baseUrl}|${claim.sessionId}`;
+    const key = `${tabId}|${claim.baseUrl}|${claim.sessionId}`;
+    const fingerprint = `${activity.sessionId || ""}:${activity.state}`;
     const previous = lastActivityByTab.get(key);
-    if (previous === activity.state)
+    if (previous === fingerprint)
       return;
-    lastActivityByTab.set(key, activity.state);
+    lastActivityByTab.set(key, fingerprint);
     activityBadge(tabId, activity);
     broadcastPanelChanged();
-    if (previous === "working" && (activity.state === "done" || activity.state === "failed"))
+    const prevState = typeof previous === "string" && previous.includes(":") ? previous.split(":").slice(1).join(":") : previous;
+    if (prevState === "working" && (activity.state === "done" || activity.state === "failed"))
       notifyActivity(tabId, claim, activity);
   }));
 }
@@ -2021,13 +2023,23 @@ async function ensureSendTarget(claim, mode) {
     throw new Error(`OpenCode did not return a ${mode} session id`);
   return sessionId;
 }
+function rememberTrackedSession(tabId, sessionId) {
+  const claim = claimedTabs.get(tabId);
+  if (!claim?.sessionId || !sessionId || sessionId === claim.sessionId)
+    return;
+  const tracked = Array.isArray(claim.trackedSessionIds) ? claim.trackedSessionIds.slice() : [];
+  if (!tracked.includes(sessionId))
+    tracked.push(sessionId);
+  claim.trackedSessionIds = tracked.slice(-8);
+  claimedTabs.set(tabId, claim);
+}
 async function deliverQueueEntries(tab, claim, scope, sessionId, entries) {
   let sent = 0;
   let failure = null;
   for (const entry of entries) {
     try {
       await postJson(claim.baseUrl, "/annotation", {
-        ...claimRequestBody(tab.id, sessionId),
+        ...claimRequestBody(tab.id, claim.sessionId),
         sessionId,
         annotation: {
           comment: entry.comment,
@@ -2037,6 +2049,7 @@ async function deliverQueueEntries(tab, claim, scope, sessionId, entries) {
           screenshot: entry.screenshot
         }
       });
+      rememberTrackedSession(tab.id, sessionId);
       await annotationQueues.remove(scope, entry.id);
       sent += 1;
     } catch (error) {
@@ -2070,25 +2083,18 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
     } catch {}
     const groups = {
       main: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "main"),
-      fork: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "fork"),
       subagent: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
     };
-    const targets = { main: claim.sessionId, fork: null, subagent: null };
-    if (groups.fork.length) {
-      try {
-        targets.fork = await ensureSendTarget(claim, "fork");
-      } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
-      }
-    }
+    const targets = { main: claim.sessionId, subagent: null };
     if (groups.subagent.length) {
       try {
         targets.subagent = await ensureSendTarget(claim, "subagent");
+        rememberTrackedSession(tab.id, targets.subagent);
       } catch (error) {
         errors.push(error instanceof Error ? error.message : String(error));
       }
     }
-    for (const mode of ["main", "fork", "subagent"]) {
+    for (const mode of ["main", "subagent"]) {
       const group = groups[mode];
       if (!group.length)
         continue;
@@ -2170,20 +2176,25 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
     throw error;
   }
 }
-async function fetchClaimActivity(claim) {
+async function fetchClaimActivity(claim, tabId) {
   if (!claim?.baseUrl || !claim?.sessionId)
     return null;
-  const url = `${claim.baseUrl}/activity?sessionId=${encodeURIComponent(claim.sessionId)}`;
+  const q = Number.isInteger(tabId)
+    ? `tabId=${encodeURIComponent(String(tabId))}`
+    : `sessionId=${encodeURIComponent(claim.sessionId)}`;
+  const url = `${claim.baseUrl}/activity?${q}`;
   try {
     const response = await fetchJson(url, { timeoutMs: 800, throwOnHttp: false });
-    const activity = response?.payload?.activity || null;
+    const payload = response?.payload || null;
+    const activity = payload?.activity || null;
     if (!activity)
       return null;
     return {
       state: activity.state,
       since: activity.since,
       detail: activity.detail || null,
-      sessionId: activity.sessionId,
+      sessionId: activity.sessionId || claim.sessionId,
+      activities: Array.isArray(payload?.activities) ? payload.activities : null,
     };
   } catch {
     return null;
@@ -2250,7 +2261,7 @@ async function runMessageAction(message, tab, sender) {
     const tabId = tab?.id;
     const claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
     const scope = queueScopeForTab(tabId);
-    const activity = await fetchClaimActivity(claim);
+    const activity = await fetchClaimActivity(claim, tabId);
     const selection = selectionSessions.get(tabId);
     return {
       ok: true,

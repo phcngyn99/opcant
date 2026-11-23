@@ -899,10 +899,7 @@ function queueCommentNode(entry, index) {
 }
 
 function queueTargetModeLabel(entry) {
-  const mode = entry?.targetMode === "fork" || entry?.targetMode === "subagent" ? entry.targetMode : "main";
-  if (mode === "fork") return "Fork";
-  if (mode === "subagent") return "Sub";
-  return "Main";
+  return entry?.targetMode === "subagent" ? "Sub" : "Main";
 }
 
 function queueMetaNode(entry) {

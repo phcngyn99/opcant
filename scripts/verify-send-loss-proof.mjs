@@ -44,7 +44,7 @@ async function fetchStub(url, options = {}) {
     if (next instanceof Error) throw next;
     if (next && typeof next === "object" && next.status)
       return jsonResponse(next.status, next.payload);
-    const mode = body?.mode === "subagent" ? "subagent" : "fork";
+    const mode = body?.mode === "subagent" ? "subagent" : "subagent";
     return jsonResponse(200, { ok: true, sessionId: `target-${mode}-1`, mode });
   }
   if (u.endsWith("/annotation")) {
@@ -341,7 +341,7 @@ function historyJson(tabId) {
   assert.equal(state.activity?.since, "2026-11-20T06:00:00.000Z", "9: activity since passes through");
   assert.equal(state.activity?.sessionId, "sess-109", "9: activity names its chat");
   assert.equal(state.claim?.sessionId, "sess-109", "9: activity does not disturb the claim");
-  assert.match(lastActivityUrl, /\/activity\?sessionId=sess-109$/, "9: probe targets the claimed chat");
+  assert.match(lastActivityUrl, /\/activity\?tabId=109$/, "9: probe targets the claimed tab");
 
   fetchPlan.activity.push(new Error("connection refused"));
   const down = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab }, {});
@@ -378,21 +378,21 @@ function historyJson(tabId) {
 {
   const tab = 111;
   setClaim(tab, "sess-target-mode");
-  const forkId = await seedEntry(tab, "fork me", { targetMode: "fork" });
+  const subId = await seedEntry(tab, "sub me", { targetMode: "subagent" });
   const legacyId = await seedEntry(tab, "legacy");
-  const junkId = await seedEntry(tab, "junk mode", { targetMode: "nope" });
+  const junkId = await seedEntry(tab, "junk mode", { targetMode: "fork" });
   const rows = annotationQueues.list(scopeOf(tab));
-  const fork = rows.find((e) => e.id === forkId);
+  const sub = rows.find((e) => e.id === subId);
   const legacy = rows.find((e) => e.id === legacyId);
   const junk = rows.find((e) => e.id === junkId);
-  assert.equal(fork?.targetMode, "fork", "11: fork targetMode stored");
+  assert.equal(sub?.targetMode, "subagent", "11: subagent targetMode stored");
   assert.equal(legacy?.targetMode, "main", "11: missing targetMode defaults to main");
-  assert.equal(junk?.targetMode, "main", "11: invalid targetMode coerced to main");
+  assert.equal(junk?.targetMode, "main", "11: fork targetMode coerced to main");
   assert.equal(typeof sandbox.normalizeTargetMode, "function", "11: normalizeTargetMode exported");
   assert.equal(sandbox.normalizeTargetMode("subagent"), "subagent", "11: subagent kept");
   assert.equal(sandbox.normalizeTargetMode(undefined), "main", "11: undefined -> main");
-  const summary = sandbox.toQueueSummary(fork);
-  assert.equal(summary.targetMode, "fork", "11: summary exposes targetMode");
+  const summary = sandbox.toQueueSummary(sub);
+  assert.equal(summary.targetMode, "subagent", "11: summary exposes targetMode");
   console.log("PASS 11: queue targetMode stored, defaulted, and summarized");
 }
 
@@ -402,19 +402,18 @@ function historyJson(tabId) {
   annotationBodies = [];
   setEnsureTargetBehaviors([]);
   setAnnotationBehaviors([]);
-  setClaim(tab, "sess-mix");
+  setClaim(tab, "sess-main-keep");
   await seedEntry(tab, "main note");
-  await seedEntry(tab, "fork note", { targetMode: "fork" });
-  setEnsureTargetBehaviors([{ status: 501, payload: { ok: false, error: "no fork api" } }]);
+  await seedEntry(tab, "sub note", { targetMode: "subagent" });
+  setEnsureTargetBehaviors([{ status: 501, payload: { ok: false, error: "no sub api" } }]);
   const res = await sandbox.sendQueuedAnnotations({ id: tab });
-  assert.equal(res.ok, false, "12: mixed send reports not ok when fork ensure fails");
+  assert.equal(res.ok, false, "12: mixed send not ok when sub ensure fails");
   assert.equal(res.sent, 1, "12: main item still delivered");
   const left = annotationQueues.list(scopeOf(tab));
-  assert.equal(left.length, 1, "12: fork item remains queued");
-  assert.equal(left[0].targetMode, "fork", "12: remaining item is the fork one");
-  assert.equal(ensureTargetCalls.length, 1, "12: one ensure-target call");
-  assert.equal(ensureTargetCalls[0]?.mode, "fork", "12: ensure mode fork");
-  console.log("PASS 12: fork ensure failure keeps fork items; main can complete");
+  assert.equal(left.length, 1, "12: sub item remains queued");
+  assert.equal(left[0].targetMode, "subagent", "12: remaining is sub");
+  assert.equal(claimedTabs.get(tab).sessionId, "sess-main-keep", "12: claim stays on main");
+  console.log("PASS 12: sub ensure failure keeps sub items; main can complete; claim stays main");
 }
 
 {
@@ -442,17 +441,19 @@ function historyJson(tabId) {
   annotationBodies = [];
   setEnsureTargetBehaviors([]);
   setAnnotationBehaviors([]);
-  setClaim(tab, "sess-shared-fork");
-  await seedEntry(tab, "fork a", { targetMode: "fork" });
-  await seedEntry(tab, "fork b", { targetMode: "fork" });
+  setClaim(tab, "sess-shared-sub");
+  await seedEntry(tab, "sub a", { targetMode: "subagent" });
+  await seedEntry(tab, "sub b", { targetMode: "subagent" });
   const res = await sandbox.sendQueuedAnnotations({ id: tab });
-  assert.equal(res.ok, true, "14: shared fork send ok");
-  assert.equal(res.sent, 2, "14: both fork items delivered");
+  assert.equal(res.ok, true, "14: shared sub send ok");
+  assert.equal(res.sent, 2, "14: both sub items delivered");
   assert.equal(annotationQueues.list(scopeOf(tab)).length, 0, "14: queue drained");
-  assert.equal(ensureTargetCalls.length, 1, "14: one shared ensure-target for fork");
+  assert.equal(ensureTargetCalls.length, 1, "14: one shared ensure-target for sub");
   assert.equal(annotationBodies.length, 2, "14: two annotation posts");
-  assert.ok(annotationBodies.every((b) => b?.sessionId === "target-fork-1"), "14: both posts use shared fork id");
-  console.log("PASS 14: two fork items share one ensure-target session");
+  assert.ok(annotationBodies.every((b) => b?.sessionId === "target-subagent-1"), "14: both posts use shared sub id");
+  assert.equal(claimedTabs.get(tab).sessionId, "sess-shared-sub", "14: claim remains main");
+  assert.ok(claimedTabs.get(tab).trackedSessionIds.includes("target-subagent-1"), "14: tracks sub session");
+  console.log("PASS 14: two sub items share one ensure-target; claim stays main");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
