@@ -822,7 +822,7 @@ function doneNode() {
         const key = `${attempt.attemptId}:${entry.id}`;
         const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
         return h("div", { className: "sent-detail done-detail" }, [
-          state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
+          editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
           editing
             ? h("textarea", {
               className: "done-prompt",
@@ -833,7 +833,7 @@ function doneNode() {
                 keydown: (event) => { if (event.key === "Escape") cancelDoneEdit(); }
               }
             })
-            : sentPromptNode(entryPromptText(entry)),
+            : null,
           editing && state.doneShotErrors[key]
             ? h("div", { className: "done-shot-error", text: "Original screenshot unavailable. Resend is disabled." , attrs: { role: "status" } })
             : null,
