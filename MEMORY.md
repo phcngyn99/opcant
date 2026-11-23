@@ -338,3 +338,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   row shows the prompt with ellipsis instead of "1 annotation".
 - 1.7.1: Queue and Sent sections always render even when empty ("No items in
   queue" / "No sent items").
+- 1.7.2: Always-on section chevrons again. Headers stay visible; body/list can
+  collapse. Open state remembered in chrome.storage.
