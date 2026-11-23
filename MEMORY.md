@@ -264,3 +264,17 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   the linked chat has an empty queue.
 - Sent rows expand to show annotation details. The panel keeps up to 12 recent
   sent screenshots in memory. Send history in browser storage holds metadata.
+
+## 2026-11-23 — header title parts + working emoji
+
+- Connected session titles stay one line. Long labels split on path/sep tokens
+  into part chips with middot separators; overflow ellipsizes, no wrap.
+- Working activity glyph cycles random emoji each second instead of SVG icons.
+
+## 2026-11-23 — sent detail no prompt duplicate
+
+- Collapsed sent row summary is count only (`N annotations`), never the prompt.
+- Expanded detail shows capture image + full prompt only. Target/page/meta
+  dropped from the detail body to avoid repeating collapsed data.
+- History item UI split into small nodes: mark, summary, meta, error, retry,
+  dismiss, preview, prompt, details list.

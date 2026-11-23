@@ -899,67 +899,141 @@ const HISTORY_BADGES = {
   failed: { label: "Failed", mark: "!" }
 };
 
+function historyCountLabel(count) {
+  const n = Number(count) || 0;
+  return n === 1 ? "1 annotation" : `${n} annotations`;
+}
+
 function historySummary(snapshots, totalCount) {
-  const first = snapshots.find((entry) => typeof entry?.comment === "string" && entry.comment.trim());
-  const count = snapshots.length || totalCount;
-  if (!first)
-    return count === 1 ? "1 annotation" : `${count} annotations`;
-  const text = first.comment.trim();
-  if (count > 1)
-    return `${text} (+${count - 1} more)`;
-  return text;
+  return historyCountLabel(snapshots.length || totalCount);
+}
+
+function entryPromptText(entry) {
+  const text = typeof entry?.comment === "string" ? entry.comment.trim() : "";
+  return text || "No comment";
+}
+
+function sentPreviewNode(preview, label = "Enlarge sent screenshot") {
+  if (!preview)
+    return null;
+  return h("button", {
+    className: "selection-preview-button",
+    attrs: { type: "button", "aria-label": label },
+    on: { click: (event) => {
+      event.stopPropagation();
+      state.lightbox = preview;
+      render();
+    } }
+  }, [h("img", {
+    className: "selection-preview",
+    attrs: { src: preview, alt: "Sent screenshot" }
+  })]);
+}
+
+function sentPromptNode(prompt) {
+  return h("div", {
+    className: "sent-prompt",
+    text: prompt,
+    attrs: { title: prompt }
+  });
 }
 
 function sentDetailNode(entry) {
-  const preview = sentPreviews.get(entry.id);
-  const target = entry.tag === "viewport" ? "Full screen" : entry.tag === "region"
-    ? "Area" : entry.element?.ariaLabel || entry.element?.tag || entry.selector;
+  const preview = sentPreviews.get(entry?.id);
+  const prompt = entryPromptText(entry);
   return h("div", { className: "sent-detail" }, [
-    h("div", { text: entry.comment || "No comment" }),
-    target ? h("div", { className: "history-meta", text: target, attrs: { title: entry.selector || null } }) : null,
-    entry.page?.url ? h("div", { className: "history-meta", text: entry.page.title || entry.page.url, attrs: { title: entry.page.url } }) : null,
-    preview ? h("button", {
-      className: "selection-preview-button",
-      attrs: { type: "button", "aria-label": "Enlarge sent screenshot" },
-      on: { click: () => { state.lightbox = preview; render(); } }
-    }, [h("img", { className: "selection-preview", attrs: { src: preview, alt: "Sent screenshot" } })]) : null
+    sentPreviewNode(preview),
+    sentPromptNode(prompt)
+  ]);
+}
+
+function sentDetailsNode(snapshots) {
+  if (!Array.isArray(snapshots) || !snapshots.length)
+    return null;
+  return h("div", {
+    className: "sent-details",
+    attrs: { role: "region", "aria-label": "Sent annotation details" }
+  }, snapshots.map(sentDetailNode));
+}
+
+function historyMarkNode(status, working, badge) {
+  return h("div", {
+    className: `history-mark ${working ? "working" : status}`,
+    attrs: { "aria-hidden": "true" }
+  }, [
+    working
+      ? h("span", { className: "spinner" }, [icon("spinner")])
+      : status === "sent"
+        ? icon("check")
+        : badge.mark
+  ]);
+}
+
+function historyMetaText(attempt, status, badge, working) {
+  const sentCount = Number(attempt?.sentCount) || 0;
+  const totalCount = Number(attempt?.totalCount) || 0;
+  const when = formatRelative(attempt?.timestamp);
+  let meta = working ? "Working" : badge.label;
+  if (status !== "sent")
+    meta += ` · ${sentCount} of ${totalCount}`;
+  else if (totalCount > 1)
+    meta += ` · ${totalCount}`;
+  if (when)
+    meta += ` · ${when}`;
+  return meta;
+}
+
+function historyErrorNode(attempt, status) {
+  if (status === "sent" || !attempt?.error)
+    return null;
+  const message = String(attempt.error);
+  return h("div", {
+    className: "history-error",
+    text: message.length > 160 ? `${message.slice(0, 160)}…` : message,
+    attrs: { title: message }
+  });
+}
+
+function historyRetryNode(status) {
+  if (status === "sent")
+    return null;
+  return h("button", {
+    className: "btn small",
+    attrs: { type: "button", title: "Re-send the still-queued entries" },
+    disabled: state.pending || state.copying || !state.queue.length,
+    on: { click: sendQueue }
+  }, [icon("send"), h("span", { text: "Retry" })]);
+}
+
+function historySummaryNode(summary, expandable, expanded, toggle) {
+  if (!expandable)
+    return h("div", { className: "history-summary", text: summary, attrs: { title: summary } });
+  return h("button", {
+    className: "history-summary history-toggle",
+    attrs: { type: "button", title: summary, "aria-expanded": String(expanded) },
+    text: summary,
+    on: { click: toggle }
+  });
+}
+
+function historyDismissNode(summary, attempt) {
+  return h("div", { className: "history-dismiss" }, [
+    h("button", {
+      className: "icon-btn",
+      text: "×",
+      attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
+      disabled: state.pending,
+      on: { click: () => clearHistoryAttempt(attempt) }
+    })
   ]);
 }
 
 function historyItemNode(attempt, working) {
   const status = historyStatus(attempt);
   const badge = HISTORY_BADGES[status];
-  const sentCount = Number(attempt?.sentCount) || 0;
-  const totalCount = Number(attempt?.totalCount) || 0;
-  const when = formatRelative(attempt?.timestamp);
   const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
   const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  let meta = working ? "Working" : badge.label;
-  if (status !== "sent")
-    meta += ` · ${sentCount} of ${totalCount}`;
-  else if (totalCount > 1)
-    meta += ` · ${totalCount} annotations`;
-  if (when)
-    meta += ` · ${when}`;
-  let error = null;
-  if (status !== "sent" && attempt?.error) {
-    const message = String(attempt.error);
-    error = h("div", {
-      className: "history-error",
-      text: message.length > 160 ? `${message.slice(0, 160)}…` : message,
-      attrs: { title: message }
-    });
-  }
-  let retry = null;
-  if (status !== "sent") {
-    retry = h("button", {
-      className: "btn small",
-      attrs: { type: "button", title: "Re-send the still-queued entries" },
-      disabled: state.pending || state.copying || !state.queue.length,
-      on: { click: sendQueue }
-    }, [icon("send"), h("span", { text: "Retry" })]);
-  }
-  const summary = historySummary(snapshots, totalCount);
+  const summary = historySummary(snapshots, attempt?.totalCount);
   const expandable = status === "sent" && snapshots.length > 0;
   const expanded = expandable && state.openAttemptId === attempt.attemptId;
   const toggle = () => {
@@ -970,31 +1044,19 @@ function historyItemNode(attempt, working) {
     className: `history-item ${status}${expandable ? " expandable" : ""}`,
     on: expandable ? { click: (event) => { if (!event.target.closest("button, a, .sent-details")) toggle(); } } : undefined
   }, [
-    h("div", { className: `history-mark ${working ? "working" : status}`, attrs: { "aria-hidden": "true" } }, [
-      working ? h("span", { className: "spinner" }, [icon("spinner")]) : status === "sent" ? icon("check") : badge.mark
-    ]),
+    historyMarkNode(status, working, badge),
     h("div", { className: "history-content" }, [
-      expandable ? h("button", {
-        className: "history-summary history-toggle",
-        attrs: { type: "button", title: summary, "aria-expanded": String(expanded) },
-        text: summary,
-        on: { click: toggle }
-      })
-        : h("div", { className: "history-summary", text: summary, attrs: { title: summary } }),
-      h("div", { className: "history-meta", text: meta, attrs: { title: stamp || null } }),
-      error,
-      retry
+      historySummaryNode(summary, expandable, expanded, toggle),
+      h("div", {
+        className: "history-meta",
+        text: historyMetaText(attempt, status, badge, working),
+        attrs: { title: stamp || null }
+      }),
+      historyErrorNode(attempt, status),
+      historyRetryNode(status)
     ]),
-    h("div", { className: "history-dismiss" }, [
-      h("button", {
-        className: "icon-btn",
-        text: "×",
-        attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
-        disabled: state.pending,
-        on: { click: () => clearHistoryAttempt(attempt) }
-      })
-    ]),
-    expanded ? h("div", { className: "sent-details" }, snapshots.map(sentDetailNode)) : null
+    historyDismissNode(summary, attempt),
+    expanded ? sentDetailsNode(snapshots) : null
   ]);
 }
 
@@ -1056,11 +1118,28 @@ function activityStale(activity) {
   return Number.isFinite(since) && Date.now() - since > 600000;
 }
 
-const WORKING_ICONS = ["crosshair", "clock", "send", "plug", "dot"];
-let workingIcon = WORKING_ICONS[0];
-let workingIconStep = -1;
+const WORKING_EMOJIS = [
+  "⚡", "🔥", "💫", "🌟", "🚀", "✨", "👾", "🧠",
+  "🐿", "🦞", "🐙", "🐍", "🐧", "🦋", "🐯", "🦧"
+];
+let workingEmoji = WORKING_EMOJIS[0];
+let workingEmojiStep = -1;
 
 const ACTIVITY_ICONS = { done: "check", failed: "alert", cancelled: "dash", queued: "clock" };
+
+function pickWorkingEmoji() {
+  const choices = WORKING_EMOJIS.filter((emoji) => emoji !== workingEmoji);
+  workingEmoji = choices[Math.floor(Math.random() * choices.length)] || WORKING_EMOJIS[0];
+  return workingEmoji;
+}
+
+function workingGlyphNode() {
+  return h("span", {
+    className: "status-glyph working-glyph",
+    text: workingEmoji,
+    attrs: { "aria-hidden": "true" }
+  });
+}
 
 function activityNode() {
   const activity = state.activity;
@@ -1077,8 +1156,10 @@ function activityNode() {
   };
   if (state.activityFresh)
     attrs["data-fresh"] = "true";
+  if (activity.state === "working" && workingEmojiStep < 0)
+    pickWorkingEmoji();
   const glyph = activity.state === "working"
-    ? h("span", { className: "status-glyph working-glyph", attrs: { "aria-hidden": "true" } }, [icon(workingIcon, 13)])
+    ? workingGlyphNode()
     : h("span", { className: "status-glyph", attrs: { "aria-hidden": "true" } }, [icon(ACTIVITY_ICONS[activity.state] || "dot", 13)]);
   return h("span", { className: "status", attrs }, [
     glyph,
@@ -1146,22 +1227,70 @@ function syncActivityTitle() {
 function updateActivityClock() {
   const glyph = document.querySelector(".working-glyph");
   const step = Math.floor(Date.now() / 1000);
-  if (glyph && step !== workingIconStep && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const choices = WORKING_ICONS.filter(name => name !== workingIcon);
-    workingIcon = choices[Math.floor(Math.random() * choices.length)];
-    workingIconStep = step;
-    glyph.replaceChildren(icon(workingIcon, 13));
+  if (glyph && step !== workingEmojiStep && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    pickWorkingEmoji();
+    workingEmojiStep = step;
+    glyph.textContent = workingEmoji;
+  } else if (!glyph) {
+    workingEmojiStep = -1;
   }
-  const time = document.querySelector(".status-time");
-  if (!time)
+  const status = document.querySelector(".status");
+  if (!status)
     return;
   if (activityStale(state.activity)) {
-    time.closest(".activity")?.remove();
+    status.remove();
+    workingEmojiStep = -1;
     return;
   }
+  const time = status.querySelector(".status-time");
+  if (!time)
+    return;
   const next = formatActivityTime(state.activity);
   if (time.textContent !== next)
     time.textContent = next;
+}
+
+function splitSessionTitleParts(label) {
+  const text = String(label || "").trim() || "Connected";
+  const raw = text.split(/([\/\\|_>:·•·]+|\s+-\s+|\s+)/).filter((part) => part !== "");
+  const parts = [];
+  for (const piece of raw) {
+    if (/^[\/\\|_>:·•·]+$/.test(piece) || piece === " - ") {
+      if (parts.length)
+        parts[parts.length - 1].sep = piece.trim() || piece;
+      continue;
+    }
+    if (/^\s+$/.test(piece)) {
+      if (parts.length && !parts[parts.length - 1].sep)
+        parts[parts.length - 1].sep = " ";
+      continue;
+    }
+    parts.push({ text: piece, sep: "" });
+  }
+  if (!parts.length)
+    parts.push({ text, sep: "" });
+  return parts;
+}
+
+function linkedTitleNode(label) {
+  const text = String(label || "").trim() || "Connected";
+  const parts = splitSessionTitleParts(text);
+  const children = [];
+  parts.forEach((part, index) => {
+    children.push(h("span", { className: "linked-title-part", text: part.text }));
+    if (index < parts.length - 1) {
+      const sep = part.sep && part.sep.trim() ? part.sep.trim() : "·";
+      children.push(h("span", {
+        className: "linked-title-sep",
+        text: sep,
+        attrs: { "aria-hidden": "true" }
+      }));
+    }
+  });
+  return h("span", {
+    className: "linked-title",
+    attrs: { title: text }
+  }, children);
 }
 
 function linkedChatNode() {
@@ -1170,7 +1299,7 @@ function linkedChatNode() {
   return h("div", { className: "linked" }, [
     h("div", { className: "grow" }, [
       h("div", { className: "linked-label" }, [
-        h("span", { className: "linked-title", text: label, attrs: { title: label } }),
+        linkedTitleNode(label),
         activityNode()
       ])
     ]),
