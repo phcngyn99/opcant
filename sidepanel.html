@@ -204,6 +204,11 @@
       .row.end { justify-content: flex-end; }
       .row.between { justify-content: space-between; align-items: flex-start; }
       .section-head { display: flex; align-items: center; gap: var(--spacing-1); }
+      .section-toggle { width: 28px; height: 28px; flex: none; }
+      .section-toggle .ic { transition: transform 140ms ease; }
+      .section-toggle.closed .ic { transform: rotate(-90deg); }
+      .list.collapsed,
+      .section-empty.collapsed { display: none; }
       .section-empty {
         color: var(--ink-3);
         font-size: var(--font-size-sm);
