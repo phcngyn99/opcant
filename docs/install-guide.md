@@ -49,7 +49,8 @@ after changing browser code.
 2. Pick a chat. **Annotate** starts selection mode and may ask for site
    access. Chrome needs screenshot access to capture the page.
 3. Click an element or choose **Full screen** for the entire
-   visible tab. To select by keyboard, **Tab** to
+   visible tab. Choose **Free form** to click the corners of a shape.
+   Click the first corner or press **Enter** to close it. Only pixels inside the shape are kept. To select by keyboard, **Tab** to
    a page control and press **Enter**.
 4. Write beside the selection. **Add** or **Enter** queues the comment.
    **Shift+Enter** inserts a newline. **Esc** discards the draft.

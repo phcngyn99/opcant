@@ -47,8 +47,16 @@
         align-items: center;
         padding: var(--spacing-1) var(--spacing-1) var(--spacing-1) var(--spacing-3);
       }
-      .toolbar svg { flex: none; color: var(--color-icon-orange); }
-      .toolbar button { margin-inline-start: var(--spacing-1); pointer-events: auto; }
+      .toolbar { padding: var(--spacing-1); gap: var(--spacing-1); pointer-events: auto; }
+      .toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-1); padding-inline: var(--spacing-2); white-space: nowrap; }
+      .toolbar svg { flex: none; width: 16px; height: 16px; }
+      .toolbar button[aria-pressed="true"] { background: var(--color-background-orange); color: var(--color-text-orange); }
+      .toolbar .done { box-shadow: -1px 0 var(--color-border); border-radius: 0 var(--radius-element) var(--radius-element) 0; }
+      .hint { position: absolute; top: calc(100% + var(--spacing-2)); left: 50%; transform: translateX(-50%); padding: var(--spacing-1) var(--spacing-2); background: var(--color-background-surface); border-radius: var(--radius-inner); box-shadow: 0 0 0 1px var(--color-border); white-space: nowrap; }
+      .hint:empty { display: none; }
+      .shape { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .shape polygon { stroke: var(--color-icon-orange); stroke-width: 2px; fill: color-mix(in srgb, var(--color-background-orange) 40%, transparent); }
+      .surface.free { cursor: crosshair; }
       .shortcut {
         color: var(--color-text-secondary);
         background: var(--color-background-muted);
@@ -56,8 +64,7 @@
         padding: 0 var(--spacing-1);
         font: var(--font-size-sm)/1.5 var(--font-family-body);
       }
-      .feedback { color: var(--color-text-green); }
-      .feedback:empty { position: absolute; }
+      .shape circle { fill: var(--color-background-surface); stroke: var(--color-icon-orange); stroke-width: 2px; }
       form {
         width: min(320px, calc(100vw - 2 * var(--spacing-3)));
         max-height: calc(100dvh - 2 * var(--spacing-3));
@@ -115,25 +122,27 @@
       :focus-visible { outline: 2px solid var(--color-icon-orange); outline-offset: 2px; }
       .error { color: var(--color-text-red); margin: var(--spacing-2) 0 0; }
   `;
+  function glyph(path) {
+    return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  }
   ui.innerHTML = `
     <div data-astryx-theme="neutral" hidden>
       <div class="surface"></div>
       <div class="outline" hidden></div>
-      <div class="toolbar">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-          <circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>
-        </svg>
-        <span class="pick-instruction">Click an element</span>
-        <span class="feedback" role="status"></span>
-        <button type="button" class="viewport" title="Capture the entire visible tab">Full screen</button>
-        <button type="button" class="done" title="Exit annotation mode (Esc)">Done</button>
+      <svg class="shape" aria-hidden="true" hidden><polygon/><circle r="4"/></svg>
+      <div class="toolbar" role="group" aria-label="Capture tools">
+        <button type="button" class="element" aria-pressed="true" title="Pick an element">${glyph("m5 3 14 9-7 1-3 7z")}Pick</button>
+        <button type="button" class="viewport" title="Capture the visible tab">${glyph("M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4")}Full screen</button>
+        <button type="button" class="free" aria-pressed="false" title="Click points to outline a shape">${glyph("m4 16 3-11 13 4-5 11z")}Free form</button>
+        <button type="button" class="done" aria-label="Done" title="Done (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
+        <div class="hint" role="status"></div>
       </div>
       <form aria-label="Add annotation" hidden>
         <div class="target">
           <span class="target-label"></span>
           <span class="target-type"></span>
         </div>
-        <textarea rows="2" aria-label="Annotation comment" placeholder="Describe the change"></textarea>
+        <textarea rows="2" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <button type="button" class="cancel" title="Discard draft (Esc)">Cancel</button>
@@ -143,12 +152,48 @@
     </div>
   `;
   const themeRoot = ui.querySelector("[data-astryx-theme]");
-  const feedback = ui.querySelector(".feedback");
+  const hint = ui.querySelector(".hint");
+  const freeButton = ui.querySelector("button.free");
+  const elementButton = ui.querySelector(".element");
+  const shape = ui.querySelector(".shape");
+  let points = null;
+  function setFree(active) {
+    points = active ? [] : null;
+    shape.setAttribute("hidden", "");
+    freeButton.setAttribute("aria-pressed", String(active));
+    elementButton.setAttribute("aria-pressed", String(!active));
+    surface.classList.toggle("free", active);
+    hint.textContent = active ? "Click corners" : "";
+    resetPointer();
+  }
+  function drawShape(vertices) {
+    shape.removeAttribute("hidden");
+    shape.lastElementChild.setAttribute("cx", vertices[0].x);
+    shape.lastElementChild.setAttribute("cy", vertices[0].y);
+    shape.firstElementChild.setAttribute("points", vertices.map(({ x, y }) => `${x},${y}`).join(" "));
+  }
+  function finishShape() {
+    if (!points || points.length < 3) return;
+    const xs = points.map(p => p.x);
+    const ys = points.map(p => p.y);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    const rect = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+    const area = points.reduce((sum, a, i) => {
+      const b = points[(i + 1) % points.length];
+      return sum + a.x * b.y - b.x * a.y;
+    }, 0);
+    if (rect.width < 4 || rect.height < 4 || Math.abs(area) < 8) {
+      hint.textContent = "Pick a wider shape";
+      return;
+    }
+    drawShape(points);
+    lock({ tag: "region", points, rect });
+    highlight(null);
+  }
   const doneButton = ui.querySelector(".done");
   const surface = ui.querySelector(".surface");
   const box = ui.querySelector(".outline");
   const toolbar = ui.querySelector(".toolbar");
-  const instruction = ui.querySelector(".pick-instruction");
   const composer = ui.querySelector("form");
   const target = ui.querySelector(".target");
   const targetLabel = ui.querySelector(".target-label");
@@ -274,10 +319,13 @@
   function onPointerMove(event) {
     if (lockedRect || !event.isPrimary)
       return;
-    instruction.textContent = "Click an element";
     if (pointer) {
       if (movedFromPress(event))
         pointer.moved = true;
+      return;
+    }
+    if (points) {
+      if (points.length) drawShape([...points, { x: event.clientX, y: event.clientY }]);
       return;
     }
     highlight(elementAt(event)?.getBoundingClientRect());
@@ -296,6 +344,18 @@
     resetPointer();
     if (moved)
       return;
+    if (points) {
+      const point = { x: Math.round(event.clientX), y: Math.round(event.clientY) };
+      if (points.length >= 3 && Math.hypot(point.x - points[0].x, point.y - points[0].y) <= 8) {
+        finishShape();
+        return;
+      }
+      ui.activeElement?.blur();
+      points.push(point);
+      drawShape(points);
+      hint.textContent = points.length >= 3 ? "Click first point or press Enter" : "Click next corner";
+      return;
+    }
     const element = elementAt(event);
     if (element)
       lock(describeElement(element));
@@ -327,7 +387,7 @@
     placeComposer();
   }
   function lock(element) {
-    feedback.textContent = "";
+    hint.textContent = "";
     lockedRect = element.rect;
     box.classList.add("locked");
     highlight(lockedRect);
@@ -352,9 +412,8 @@
     add.disabled = true;
     composer.hidden = true;
     toolbar.hidden = false;
-    instruction.textContent = "Click an element";
+    setFree(false);
     box.classList.remove("locked");
-    resetPointer();
     doneButton.focus({ preventScroll: true });
   }
   async function cancelDraft() {
@@ -391,9 +450,9 @@
       });
       if (!response?.ok)
         throw new Error(response?.error || "Could not add the annotation.");
-      feedback.textContent = "Added";
+      hint.textContent = "Added";
       clearTimeout(feedbackTimer);
-      feedbackTimer = setTimeout(() => { feedback.textContent = ""; }, 1800);
+      feedbackTimer = setTimeout(() => { if (hint.textContent === "Added") hint.textContent = ""; }, 1800);
     } catch (error) {
       showError(error.message);
     } finally {
@@ -415,7 +474,8 @@
     if (lockedRect)
       return;
     const element = pageFocusTarget();
-    instruction.textContent = element ? "Press Enter to annotate" : "Click an element";
+    if (points) return;
+    hint.textContent = element ? "Enter to pick" : "";
     highlight(element?.getBoundingClientRect());
   }
   function onKeyDown(event) {
@@ -426,12 +486,20 @@
       event.stopImmediatePropagation();
       if (lockedRect)
         void cancelDraft();
+      else if (points)
+        setFree(false);
       else
         exit();
       return;
     }
     if (lockedRect || event.key !== "Enter" || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
       return;
+    if (points && !ui.activeElement?.matches("button:focus-visible")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      finishShape();
+      return;
+    }
     const element = pageFocusTarget();
     if (!element)
       return;
@@ -500,14 +568,17 @@
   surface.addEventListener("pointerup", onPointerUp);
   surface.addEventListener("lostpointercapture", () => { if (pointer) resetPointer(); });
   surface.addEventListener("pointerleave", () => { if (!pointer && !lockedRect) highlight(null); });
-  surface.addEventListener("wheel", (event) => { if (lockedRect) event.preventDefault(); }, { passive: false });
+  surface.addEventListener("wheel", (event) => { if (lockedRect || points?.length) event.preventDefault(); }, { passive: false });
   surface.addEventListener("contextmenu", (event) => event.preventDefault());
   ui.addEventListener("click", (event) => event.stopPropagation());
   ui.addEventListener("keydown", (event) => event.stopPropagation());
   ui.querySelector(".viewport").addEventListener("click", () => {
+    setFree(false);
     const { width, height } = describeViewport();
     lock({ tag: "viewport", rect: { x: 0, y: 0, width, height } });
   });
+  elementButton.addEventListener("click", () => setFree(false));
+  freeButton.addEventListener("click", () => setFree(!points));
   doneButton.addEventListener("click", exit);
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);

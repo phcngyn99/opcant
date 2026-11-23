@@ -403,7 +403,7 @@ async function sendQueue() {
         failed: response?.failed || state.queue.length,
         error: response?.error || "Failed to send annotations"
       };
-      toast("error", response?.error || "Failed to send annotations. Copy unsent to paste them manually.");
+      toast("error", response?.error || "Failed to send annotations.");
     }
   } catch (error) {
     state.sendFailed = { sent: 0, failed: state.queue.length, error: error?.message || String(error) };
@@ -664,7 +664,7 @@ function permissionNode() {
   if (!request)
     return null;
   return h("section", { className: "card permission-card", attrs: { "aria-label": "OpenCode permission request" } }, [
-    h("div", { className: "title", text: "Permission requested" }),
+    h("div", { className: "title", text: "Allow access?" }),
     h("div", { className: "permission-detail", text: [request.action, ...(request.resources || []), request.message].filter(Boolean).join("\n") }),
     h("div", { className: "row" }, [
       h("button", { className: "btn", text: "Deny", disabled: permissionBusy,
@@ -680,7 +680,7 @@ function actionNode() {
   if (selection?.phase === "hover") {
     return h("div", { className: "picking" }, [
       icon("crosshair"),
-      h("div", { className: "grow", text: "Click an element" }),
+      h("div", { className: "grow", text: "Pick on page" }),
       h("button", {
         className: "btn small ghost",
         text: "Done",
@@ -803,15 +803,15 @@ function queueNode() {
       h("div", {
         className: "send-failure-text",
         text: total > 0
-          ? `Send failed (${delivered} of ${total} delivered): ${state.sendFailed.error}. Copy unsent to paste them manually.`
-          : `Send failed: ${state.sendFailed.error}. Copy unsent to paste them manually.`
+          ? `Send failed (${delivered} of ${total} delivered): ${state.sendFailed.error}.`
+          : `Send failed: ${state.sendFailed.error}.`
       }),
       h("button", {
         className: "btn small",
         attrs: { type: "button" },
         disabled: state.copying || state.pending,
         on: { click: copyUnsent }
-      }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent annotation" : `Copy ${state.queue.length} unsent` })])
+      }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent" : `Copy ${state.queue.length} unsent` })])
     ]));
   }
   const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}` });

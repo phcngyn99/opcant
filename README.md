@@ -30,7 +30,8 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
 1. Open the side panel and pick an OpenCode chat.
 2. Choose **Annotate**. Click an element or press **Tab**
    to focus a page control and **Enter** to select it. Choose **Full screen**
-   to capture the entire visible tab.
+   to capture the entire visible tab. Choose **Free form** to click the corners of a shape.
+   Click the first corner or press **Enter** to close it. Only pixels inside the shape are kept.
 3. Write beside the selection. **Add** or **Enter** saves to the queue and
    keeps annotation mode active. **Shift+Enter** inserts a newline.
 4. Choose **Done** to leave annotation mode. **Esc** discards the current draft
