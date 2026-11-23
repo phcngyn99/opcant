@@ -324,3 +324,10 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - User-facing product name is **OPCANT** (manifest name/short_name, panel
   title, document title, install/privacy docs, README). Version 1.6.7.
 - Historical MEMORY entries that mention "Codex Annotate" stay as past notes.
+
+## 2026-11-23 — queue row layout like sent
+
+- Queue items use the same split-node idea as history: shot | content | dismiss.
+- Content is its own grid: comment/edit on top, tag meta under it.
+- CSS is a 3-column grid (`52px 1fr 28px`) so columns align across rows.
+- Version 1.6.8.

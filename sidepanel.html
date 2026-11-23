@@ -274,17 +274,41 @@
       .element-info:hover:not(:disabled) { color: var(--ink); }
 
       .queue-item {
-        display: flex;
-        align-items: flex-start;
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr) 28px;
+        align-items: start;
+        column-gap: var(--spacing-3);
+        row-gap: var(--spacing-1);
         background: transparent;
         padding: var(--spacing-3);
-        gap: var(--spacing-3);
       }
       .queue-item + .queue-item { box-shadow: inset 0 1px var(--line); }
       .queue-item:hover, .queue-item:focus-within { background: var(--wash); }
       .queue-item:first-child { border-radius: var(--r-lg) var(--r-lg) 0 0; }
       .queue-item:last-child { border-radius: 0 0 var(--r-lg) var(--r-lg); }
       .queue-item:only-child { border-radius: var(--r-lg); }
+      .queue-mark {
+        width: 52px;
+        height: 34px;
+        flex: none;
+      }
+      .queue-content {
+        min-width: 0;
+        display: grid;
+        gap: var(--spacing-1);
+        align-content: start;
+      }
+      .queue-dismiss {
+        display: grid;
+        place-items: start center;
+        width: 28px;
+      }
+      .queue-dismiss .icon-btn {
+        width: 28px;
+        height: 28px;
+        background: transparent;
+      }
+      .queue-dismiss .icon-btn:hover:not(:disabled) { color: var(--red-ink); }
       .menu-wrap { position: relative; flex: none; }
       .menu {
         position: absolute;
@@ -317,11 +341,13 @@
       .menu-item:hover:not(:disabled) { background: var(--wash); }
       .menu-item:disabled { color: var(--ink-3); cursor: default; }
       .menu-item .ic { color: var(--ink-2); }
-      .queue-item .queue-item-actions { opacity: 0; transition: opacity 120ms ease; }
-      .queue-item:hover .queue-item-actions,
-      .queue-item:focus-within .queue-item-actions { opacity: 1; }
+      .queue-item .queue-dismiss { opacity: 0; transition: opacity 120ms ease; }
+      .queue-item:hover .queue-dismiss,
+      .queue-item:focus-within .queue-dismiss { opacity: 1; }
       .queue-shot-btn {
-        flex: none;
+        display: grid;
+        place-items: center;
+        width: 52px;
         padding: 0;
         border: 0;
         background: transparent;
@@ -362,16 +388,20 @@
         background: var(--color-background-body);
       }
       .queue-shot {
-        flex: none;
         width: 52px;
         height: 34px;
-        margin-top: 1px;
         object-fit: contain;
         border-radius: var(--r-sm);
         background: transparent;
+        display: block;
       }
-      .queue-comment { white-space: pre-wrap; overflow-wrap: anywhere;
-        font-weight: 400; line-height: 1.5;
+      .queue-comment {
+        min-width: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-weight: 400;
+        line-height: 1.5;
+        color: var(--ink);
       }
       .queue-comment.empty { color: var(--ink-3); font-style: italic; font-weight: 400; }
       .queue-comment[role="button"] { cursor: text; border-radius: var(--r-sm); }
@@ -390,25 +420,14 @@
         font: 500 var(--font-size-base)/1.5 var(--sans);
         resize: vertical;
       }
-      .queue-selector {
-        margin-top: var(--spacing-1);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--ink-3);
-        font: 500 var(--font-size-sm)/1.4 var(--mono);
-        font-size: var(--font-size-sm);
-      }
       .queue-meta {
-        color: var(--ink-3);
-        font-size: var(--font-size-sm);
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        flex: 1 1 auto;
-        min-width: 0;
+        color: var(--ink-2);
+        font: var(--font-size-sm)/1.4 var(--sans);
       }
-      .queue-item-actions { display: inline-flex; align-items: center; gap: 0; flex: none; margin-top: calc(-1 * var(--spacing-1)); }
       .send-failure {
         background: var(--red-tint);
         border-radius: var(--r-lg);
