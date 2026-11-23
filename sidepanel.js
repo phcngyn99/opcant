@@ -176,30 +176,45 @@ function startQueueEdit(entry) {
 }
 
 function cancelQueueEdit() {
+  if (state.editTimer)
+    clearTimeout(state.editTimer);
+  state.editTimer = null;
   state.editingQueueId = null;
   state.editComment = "";
   render();
 }
 
-async function saveQueueEdit() {
+let queueEditSave = Promise.resolve();
+
+async function saveQueueEdit(finish = true) {
   const id = state.editingQueueId;
-  if (!id)
-    return;
-  const unchanged = state.editComment === (state.queue.find((item) => item.id === id)?.comment || "");
-  if (unchanged) {
-    state.editingQueueId = null;
-    render();
-    return;
-  }
+  const comment = state.editComment;
+  const tabId = state.tab?.id;
+  const entry = state.queue.find((item) => item.id === id);
+  if (!id || !entry)
+    return true;
+  const save = async () => {
+    if (comment !== entry.comment) {
+      const response = await chrome.runtime.sendMessage({ type: "update_queue", tabId, id, comment });
+      if (!response?.ok || response.updated === false)
+        throw new Error(response?.error || "Could not save");
+      entry.comment = comment;
+    }
+  };
+  queueEditSave = queueEditSave.catch(() => {}).then(save);
   try {
-    const response = await sendPanelMessage({ type: "update_queue", id, comment: state.editComment });
-    if (!response?.ok)
-      throw new Error(response?.error || "Could not save");
-    state.editingQueueId = null;
-    state.editComment = "";
-    await refreshState();
+    await queueEditSave;
+    if (state.editingQueueId !== id || state.editComment !== comment)
+      return true;
+    if (finish) {
+      state.editingQueueId = null;
+      state.editComment = "";
+      render();
+    }
+    return true;
   } catch (error) {
     toast("error", error instanceof Error ? error.message : "Could not save");
+    return false;
   }
 }
 
@@ -366,6 +381,10 @@ async function sendQueue() {
   state.pending = true;
   render();
   try {
+    clearTimeout(state.editTimer);
+    state.editTimer = null;
+    if (!await saveQueueEdit() || !await queueEditSave.then(() => true, () => false))
+      return;
     const response = await sendPanelMessage({ type: "send_queued_annotations" });
     if (response?.ok) {
       const sent = response.sent || 0;
@@ -383,10 +402,11 @@ async function sendQueue() {
   } catch (error) {
     state.sendFailed = { sent: 0, failed: state.queue.length, error: error?.message || String(error) };
     toast("error", error?.message || String(error));
+  } finally {
+    state.pending = false;
+    render();
+    refreshState();
   }
-  state.pending = false;
-  render();
-  refreshState();
 }
 
 async function clearQueue() {
@@ -726,12 +746,14 @@ function queueNode() {
       }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent annotation" : `Copy ${state.queue.length} unsent` })])
     ]));
   }
-  const listContainer = h("div", { className: `list cards${state.queueOpen ? "" : " collapsed"}` });
+  const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}` });
   state.queue.forEach((entry, index) => {
     const rawComment = typeof entry.comment === "string" ? entry.comment.trim() : "";
-    const label = entry.tag === "region" ? "Area" : `${entry.tag || ""} ${entry.selector || ""}`.trim() || "element";
+    const rect = entry.element?.rect;
+    const label = entry.tag === "region"
+      ? (rect ? `Area · ${rect.width} × ${rect.height}` : "Area")
+      : entry.element?.ariaLabel || entry.element?.text || entry.selector || entry.tag || "Element";
     listContainer.appendChild(h("div", { className: "queue-item" }, [
-      h("span", { className: "queue-num", text: String(index + 1), attrs: { "aria-hidden": "true" } }),
       state.queueShots[entry.id] ? h("button", {
         className: "queue-shot-btn",
         attrs: { type: "button", "aria-label": `Enlarge screenshot for annotation ${index + 1}`, title: "Enlarge" },
@@ -754,17 +776,28 @@ function queueNode() {
                   state.editComment = event.target.value;
                   if (state.editTimer)
                     clearTimeout(state.editTimer);
-                  state.editTimer = setTimeout(() => { state.editTimer = null; saveQueueEdit(); }, 700);
+                  state.editTimer = setTimeout(() => { state.editTimer = null; saveQueueEdit(false); }, 700);
                 },
-                blur: () => {
+                blur: (event) => {
+                  if (!event.target.isConnected)
+                    return;
                   if (state.editTimer)
                     clearTimeout(state.editTimer);
                   state.editTimer = null;
                   saveQueueEdit();
                 },
                 keydown: (event) => {
-                  if (event.key === "Escape") { event.preventDefault(); cancelQueueEdit(); }
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); saveQueueEdit(); }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelQueueEdit();
+                  }
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    clearTimeout(state.editTimer);
+                    state.editTimer = null;
+                    saveQueueEdit();
+                  }
                 }
               }
             })
@@ -777,7 +810,7 @@ function queueNode() {
                 keydown: (event) => { if (event.key === "Enter") { event.preventDefault(); startQueueEdit(entry); } }
               }
             }),
-        h("div", { className: "queue-selector", text: label, attrs: { title: label } })
+        h("div", { className: "queue-selector", text: label, attrs: { title: entry.selector || label } })
       ]),
       h("div", { className: "queue-item-actions" }, [
         h("button", {
@@ -1028,7 +1061,6 @@ function linkedChatNode() {
   return h("div", { className: "linked" }, [
     h("div", { className: "grow" }, [
       h("div", { className: "linked-label" }, [
-        h("span", { className: "session-icon", text: sessionIcon(claim?.sessionId), attrs: { "aria-hidden": "true" } }),
         h("span", { className: "linked-title", text: label, attrs: { title: label } }),
         activityNode()
       ])
@@ -1074,6 +1106,11 @@ function lightboxNode() {
     attrs: { role: "dialog", "aria-modal": "true", "aria-label": "Screenshot preview" },
     on: { click: () => { state.lightbox = null; render(); } }
   }, [
+    h("button", {
+      className: "lightbox-close",
+      text: "×",
+      attrs: { type: "button", "aria-label": "Close screenshot preview" }
+    }),
     h("img", { className: "lightbox-img", attrs: { src: state.lightbox, alt: "Annotation screenshot" } })
   ]);
 }
@@ -1110,6 +1147,9 @@ function render() {
     }
   }
   const activeTag = active?.tagName;
+  const previousLightbox = app.querySelector(".lightbox");
+  if (state.lightbox && !previousLightbox)
+    state.previewReturnLabel = active?.getAttribute("aria-label");
   const view = state.claim ? "chat" : "picker";
   const viewChanged = state.lastView != null && state.lastView !== view;
   state.lastView = view;
@@ -1140,6 +1180,14 @@ function render() {
         next.setSelectionRange(selStart, selEnd);
     }
   }
+  if (state.lightbox) {
+    for (const child of ui.children)
+      child.inert = !child.classList.contains("lightbox");
+    ui.querySelector(".lightbox-close").focus({ preventScroll: true });
+  } else if (previousLightbox && state.previewReturnLabel) {
+    Array.from(ui.querySelectorAll("button")).find((button) =>
+      button.getAttribute("aria-label") === state.previewReturnLabel)?.focus({ preventScroll: true });
+  }
   fitProjectChips();
 }
 
@@ -1164,6 +1212,11 @@ window.addEventListener("resize", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (state.lightbox && event.key === "Tab") {
+    event.preventDefault();
+    document.querySelector(".lightbox-close")?.focus();
+    return;
+  }
   if (event.key !== "Escape")
     return;
   if (state.lightbox) {

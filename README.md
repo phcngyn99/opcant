@@ -34,11 +34,12 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
    keeps annotation mode active. **Shift+Enter** inserts a newline.
 4. Choose **Done** to leave annotation mode. **Esc** discards the current draft
    first, then exits annotation mode.
-5. Review the queue and choose **Send**. Click a thumbnail to enlarge it.
-   Click a comment to edit it. Edits save after 700 ms, on blur, or on
+5. Review the queue and choose **Send**. Rows show target names or area sizes.
+   Click a thumbnail to enlarge it. **Esc** closes the preview and returns focus.
+   Click a comment to edit it. Autosave keeps the editor open during typing. Edits save after 700 ms, on blur, or on
    **Cmd+Enter** or **Ctrl+Enter**. **Esc** discards an edit.
 
-Failed sends keep unsent comments and screenshots for retry. The queue menu
+Send waits for pending queue edits to save. Failed sends keep unsent comments and screenshots for retry. The queue menu
 offers **Copy all** and **Clear queue**. Use the theme button to switch
 between light and dark. The connected chat shows activity and a reload button
 when OpenCode finishes.

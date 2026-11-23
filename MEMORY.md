@@ -233,3 +233,18 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   effect on the draft explicit. First-party source comments were removed.
 - The install guide documents the unpacked build and bundled v2 plugin. The
   privacy page distinguishes browser storage, plugin files, and model delivery.
+
+## 2026-11-23 — review and continuous editing
+
+- Queue rows share one list and show readable target names or area dimensions.
+  The connected header gives more width to the title at 340px.
+- Autosave keeps the queue editor open. Explicit save or blur ends editing.
+  Escape discards changes since the last successful save and keeps page
+  annotation mode active.
+
+## 2026-11-23 — send ordering and preview focus
+
+- Queue edit saves run in order. Send waits for the current edit and outstanding
+  saves before delivering the batch.
+- Screenshot preview includes a close button, keeps keyboard focus inside the
+  modal, and returns focus to its trigger when dismissed.

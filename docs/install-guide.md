@@ -53,7 +53,9 @@ after changing browser code.
 4. Write beside the selection. **Add** or **Enter** queues the comment.
    **Shift+Enter** inserts a newline. **Esc** discards the draft.
 5. Add more comments, or choose **Done** to exit annotation mode. Open a
-   thumbnail if you need to inspect the crop. Click a queued comment to edit it.
+   thumbnail if you need to inspect the crop. Click a queued comment to edit it. Autosave keeps the editor open while you
+   type. Blur or **Cmd+Enter** or **Ctrl+Enter** ends the edit. **Esc** discards
+   changes since the last successful save.
 6. Choose **Send** in the panel. If delivery fails, retry or use **Copy
    unsent**. Successfully delivered items leave the queue.
 
