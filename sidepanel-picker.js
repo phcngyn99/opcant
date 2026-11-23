@@ -119,26 +119,25 @@ async function closeSession(session) {
 }
 
 function sessionsNode() {
-  const root = h("div", { className: "section" });
-  root.appendChild(h("div", { className: "header" }, [
-    h("div", { className: "row" }, [
+  const root = h("div", { className: "contents" });
+  root.appendChild(panelHeaderNode({
+    titleChildren: [
       h("div", { className: "title", text: "Connect to a chat" })
-    ]),
-    h("div", { className: "row" }, [
-      themeButtonNode(),
-      h("button", {
-        className: "icon-btn",
-        attrs: { type: "button", "aria-label": "Refresh chat list", title: "Refresh chat list" },
-        on: { click: fetchSessions }
-      }, [icon("refresh")])
-    ])
-  ]));
+    ],
+    startAction: h("button", {
+      className: "icon-btn",
+      attrs: { type: "button", "aria-label": "Refresh chat list", title: "Refresh chat list" },
+      on: { click: fetchSessions }
+    }, [icon("refresh")])
+  }));
+  const body = h("div", { className: "section section-body" });
+  root.appendChild(body);
   if (!state.fetchingSessionsStarted || state.fetchingSessions) {
-    root.appendChild(h("div", { className: "hint", text: "Looking for chats…", attrs: { role: "status" } }));
+    body.appendChild(h("div", { className: "hint", text: "Looking for chats…", attrs: { role: "status" } }));
     return root;
   }
   if (!Array.isArray(state.sessions) || !state.sessions.length) {
-    root.appendChild(emptyStateNode());
+    body.appendChild(emptyStateNode());
     return root;
   }
   const sessions = state.sessions || [];
@@ -166,7 +165,7 @@ function sessionsNode() {
       return searchInput;
     })()
   ]);
-  root.appendChild(searchRow);
+  body.appendChild(searchRow);
   let projectsToggle = null;
   if (false) {
     const showAllChips = state.showAllProjects || searching;
@@ -210,7 +209,7 @@ function sessionsNode() {
     for (const def of headDefs)
       chipsRow.appendChild(chipFor(def));
     chipsWrap.appendChild(chipsRow);
-    root.appendChild(chipsWrap);
+    body.appendChild(chipsWrap);
     if (tailDefs.length || showAllChips) {
       projectsToggle = h("button", {
         className: "chip toggle",
@@ -229,13 +228,13 @@ function sessionsNode() {
       const moreRow = h("div", { className: `chips-more${state.animateChips ? " anim" : ""}` });
       for (const def of tailDefs)
         moreRow.appendChild(chipFor(def));
-      root.appendChild(moreRow);
+      body.appendChild(moreRow);
     }
   }
   const linkedId = state.claim?.sessionId || null;
   const listContainer = h("div", { className: "list" });
   if (searching) {
-    root.appendChild(h("div", { className: "results-row" }, [
+    body.appendChild(h("div", { className: "results-row" }, [
       h("span", { className: "results-label", text: "Results" }),
       h("span", { className: "results-count" }, [
         h("span", { text: rows.length ? `${rows.length} of ${sessions.length}` : "No matches" }),
@@ -255,9 +254,9 @@ function sessionsNode() {
     ]));
   }
   rows.forEach((item, index) => listContainer.appendChild(sessionRowNode(item, index, linkedId)));
-  root.appendChild(listContainer);
+  body.appendChild(listContainer);
   if (projectsToggle)
-    root.appendChild(h("div", { className: "chips-foot" }, [projectsToggle]));
+    body.appendChild(h("div", { className: "chips-foot" }, [projectsToggle]));
   return root;
 }
 

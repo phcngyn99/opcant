@@ -1119,9 +1119,13 @@ function activityStale(activity) {
 }
 
 const WORKING_EMOJIS = [
-  "⚡", "🔥", "💫", "🌟", "🚀", "✨", "👾", "🧠",
-  "🐿", "🦞", "🐙", "🐍", "🐧", "🦋", "🐯", "🦧"
+  "⚡", "🔥", "💫", "🌟", "🚀", "✨", "👾", "🧠", "💥", "🌀",
+  "🎯", "🕹️", "🧪", "🛠️", "⚙️", "💡", "🔮", "🧲", "🛰️", "📡",
+  "🦊", "🐼", "🦉", "🐙", "🦁", "🐨", "🐸", "🦄", "🐝", "🦕",
+  "🐳", "🦔", "🐧", "🦩", "🐢", "🦋", "🐺", "🦖", "🐬", "🦥",
+  "🐯", "🦧", "🐍", "🦞", "🐿️", "🦜", "🦀", "🐇", "🦒", "🐑"
 ];
+const WORKING_EMOJI_MS = 333;
 let workingEmoji = WORKING_EMOJIS[0];
 let workingEmojiStep = -1;
 
@@ -1226,7 +1230,7 @@ function syncActivityTitle() {
 
 function updateActivityClock() {
   const glyph = document.querySelector(".working-glyph");
-  const step = Math.floor(Date.now() / 1000);
+  const step = Math.floor(Date.now() / WORKING_EMOJI_MS);
   if (glyph && step !== workingEmojiStep && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     pickWorkingEmoji();
     workingEmojiStep = step;
@@ -1293,33 +1297,53 @@ function linkedTitleNode(label) {
   }, children);
 }
 
+function headerSlotNode(child) {
+  return h("div", { className: "header-slot" }, child ? [child] : []);
+}
+
+function panelHeaderNode({ titleChildren, startAction = null, endAction = null }) {
+  return h("div", { className: "chat-header" }, [
+    h("div", { className: "header panel-header" }, [
+      h("div", { className: "row header-title" }, titleChildren || []),
+      h("div", { className: "header-actions", attrs: { role: "group", "aria-label": "Panel actions" } }, [
+        headerSlotNode(startAction),
+        headerSlotNode(themeButtonNode()),
+        headerSlotNode(endAction)
+      ])
+    ])
+  ]);
+}
+
 function linkedChatNode() {
   const claim = state.claim;
   const label = claim?.sessionLabel || claim?.sessionId || "Connected";
-  return h("div", { className: "linked" }, [
-    h("div", { className: "grow" }, [
+  const reload = state.activity?.state === "done"
+    ? h("button", {
+      className: "icon-btn",
+      attrs: { type: "button", title: "Reload the page to see the changes", "aria-label": "Reload the page" },
+      on: { click: reloadPage }
+    }, [icon("refresh")])
+    : null;
+  const back = h("button", {
+    className: "icon-btn",
+    attrs: { type: "button", title: "Back to chats", "aria-label": "Back to chats" },
+    on: { click: disconnectTab }
+  }, [icon("back")]);
+  return panelHeaderNode({
+    titleChildren: [
       h("div", { className: "linked-label" }, [
         linkedTitleNode(label),
         activityNode()
       ])
-    ]),
-    state.activity?.state === "done" ? h("button", {
-      className: "icon-btn",
-      attrs: { type: "button", title: "Reload the page to see the changes", "aria-label": "Reload the page" },
-      on: { click: reloadPage }
-    }, [icon("refresh")]) : null,
-    themeButtonNode(),
-    h("button", {
-      className: "icon-btn",
-      attrs: { type: "button", title: "Back to chats", "aria-label": "Back to chats" },
-      on: { click: disconnectTab }
-    }, [icon("back")])
-  ]);
+    ],
+    startAction: reload,
+    endAction: back
+  });
 }
 
 function connectedNode() {
   const root = h("div", { className: "contents" });
-  root.appendChild(h("div", { className: "chat-header" }, [linkedChatNode()]));
+  root.appendChild(linkedChatNode());
   if (state.toast)
     root.appendChild(toastNode());
   const permission = permissionNode();
@@ -1581,4 +1605,4 @@ setInterval(() => {
   if (!state.claim || !state.activity || document.hidden)
     return;
   updateActivityClock();
-}, 1000);
+}, WORKING_EMOJI_MS);

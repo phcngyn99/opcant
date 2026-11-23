@@ -68,6 +68,7 @@
       .section { display: flex; flex-direction: column; margin-top: var(--spacing-2);
         gap: var(--spacing-3); min-width: 0;
       }
+      .section-body { margin-top: 0; }
       .contents { display: contents; }
 
       .chat-header {
@@ -158,11 +159,42 @@
         text-align: center;
       }
 
-      .header { display: flex;  justify-content: space-between; gap: var(--spacing-2);
-        align-items: start;
+      .header { display: flex; justify-content: space-between; gap: var(--spacing-2);
+        align-items: center;
       }
-      .title { font-weight: 600;  letter-spacing: -0.01em;
-        font-size: var(--font-size-lg); line-height: 1.4;
+      .panel-header {
+        min-height: 28px;
+        width: 100%;
+      }
+      .header-title {
+        min-width: 0;
+        flex: 1 1 auto;
+        align-items: center;
+      }
+      .header-actions {
+        display: grid;
+        grid-template-columns: 28px 28px 28px;
+        gap: var(--spacing-1);
+        flex: none;
+        align-items: center;
+      }
+      .header-slot {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+      }
+      .header-slot > .icon-btn,
+      .header-slot > .theme-btn {
+        width: 28px;
+        height: 28px;
+      }
+      .title { font-weight: 600; letter-spacing: -0.01em;
+        font-size: var(--font-size-xl); line-height: 1.25;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .hint { color: var(--ink-3);
         font-size: var(--font-size-sm); line-height: 1.5;
@@ -470,13 +502,6 @@
         align-items: center;
         gap: var(--spacing-1);
       }
-      .header .title {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .header .row:first-child { min-width: 0; flex: 1 1 auto; }
       .session-icon {
         font-size: 18px;
         line-height: 1;
@@ -767,9 +792,8 @@
 
 
 
-      .header > .row:first-child { min-width: 0; align-items: center; }
-      .header > .row:last-child { flex: none; }
-      .header .title { font-size: var(--font-size-xl); line-height: 1.25; }
+      .header > .header-title { min-width: 0; align-items: center; }
+      .header > .header-actions { flex: none; }
 
       .btn:disabled, .btn.primary:disabled, .icon-btn:disabled, .session-item:disabled { color: var(--ink-2); background: var(--color-background-muted); box-shadow: none; opacity: 1; }
       .btn.confirm, .btn.confirm:hover:not(:disabled) { color: var(--red-ink); background: var(--red-tint); }
