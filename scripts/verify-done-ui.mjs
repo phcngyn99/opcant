@@ -18,6 +18,7 @@ assert.match(panel, /const scrollTop = document\.scrollingElement\?\.scrollTop[\
 assert.ok(panelCss.includes(".send-bar .btn") && panel.includes('className: "btn full send"'), "Done resend spans the panel width");
 assert.match(panelCss, /html\s*\{[^}]*scrollbar-gutter:\s*stable;/, "section toggles keep viewport width stable when scrollbar state changes");
 assert.match(composer, /\.add-mode-pill\s*\{[^}]*left:\s*0;[^}]*transform:\s*none;/, "mode badge starts at second d");
+assert.match(composer, /\.add-mode-pill\s*\{[^}]*width:\s*0\.875rem;[^}]*max-width:\s*0\.875rem;/, "mode badge fits inside the Add face");
 assert.match(composer, /\.actions\s*\{[^}]*align-items:\s*center;[^}]*\}/, "composer actions align controls");
 assert.match(composer, /width:\s*min\(320px,\s*calc\(100vw - 2 \* var\(--spacing-3\)\)\)[\s\S]*?max-width:\s*calc\(100vw - 2 \* var\(--spacing-3\)\)/, "composer width stays inside viewport");
 assert.match(composer, /\.add-split button\[type="submit"\]\s*\{[^}]*width:\s*3\.5rem;[^}]*max-width:\s*3\.5rem;/, "Add face keeps bounded width");
