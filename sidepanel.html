@@ -236,13 +236,27 @@
       .picking {
         display: flex;
         align-items: center;
-        gap: var(--spacing-2);
-        padding: 0 var(--spacing-2) 0 var(--spacing-3);
+        justify-content: center;
+        gap: 0;
+        padding: 0;
         box-shadow: none;
         border-radius: var(--r-lg);
-        background: var(--peri-tint);
+        background: transparent;
         color: var(--ink);
         font-weight: 600;
+      }
+      .picking-done {
+        width: 100%;
+        min-height: 36px;
+        justify-content: center;
+        text-align: center;
+        background: var(--peri-tint);
+        color: var(--ink);
+        box-shadow: none;
+      }
+      .picking-done:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--peri-tint) 70%, var(--wash));
+        color: var(--ink);
       }
 
       .element-row { display: flex; align-items: center; gap: var(--spacing-2); }

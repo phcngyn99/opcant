@@ -344,3 +344,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   button (Queue menu ⋯ removed). Page pick toolbar Done is text-only, centered.
 - 1.7.4: Every Pick re-injects selection.js (no opc_selection_reenter shortcut),
   so toolbar markup updates after extension reload without a page refresh.
+- 1.7.5: While picking, panel shows a centered Done text button only (no
+  "Pick on page" label/crosshair).
