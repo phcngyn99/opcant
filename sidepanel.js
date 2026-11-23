@@ -722,9 +722,8 @@ function selectionNode() {
     return null;
   const root = h("div", { className: "card" });
   const info = selection.element || {};
-  const content = info.ariaLabel || info.text;
   const label = info.tag === "viewport" ? "Full screen" : info.tag === "region"
-    ? "Area" : [info.tag, content].filter(Boolean).join(" · ") || "Element";
+    ? "Area" : info.tag || "Element";
   const path = info.selector || label;
   root.appendChild(h("div", { className: "element-row" }, [
     h("button", {
@@ -812,7 +811,7 @@ function queueNode() {
     const rect = entry.element?.rect;
     const label = entry.tag === "viewport" ? "Full screen" : entry.tag === "region"
       ? (rect ? `Area · ${rect.width} × ${rect.height}` : "Area")
-      : entry.element?.ariaLabel || entry.element?.text || entry.selector || entry.tag || "Element";
+      : entry.tag || entry.element?.tag || "Element";
     listContainer.appendChild(h("div", { className: "queue-item" }, [
       state.queueShots[entry.id] ? h("button", {
         className: "queue-shot-btn",
