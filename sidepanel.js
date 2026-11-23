@@ -707,7 +707,7 @@ function sendBarNode() {
       attrs: { type: "button", title: `Send ${count} ${count === 1 ? "annotation" : "annotations"}` },
       disabled: !count || state.pending,
       on: { click: sendQueue }
-    }, [icon("send"), h("span", { text: label })])
+    }, [h("span", { text: label })])
   ]);
 }
 
