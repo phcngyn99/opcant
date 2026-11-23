@@ -363,3 +363,12 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   no toolbar badge.
 - Docs spell out: click a picker session row to connect/open that chat
   (`connect_tab_to_session`). Extension does not launch OpenCode itself.
+
+## 2026-11-23 — closed sessions must disappear
+
+- Plugin `/sessions` used a persistent cache and only refreshed the active
+  session, so closed chats kept showing. Claim accepted cache hits without a
+  live `session.get`.
+- 1.7.12: revalidate every cached session on `GET /sessions`; forget + persist
+  on not-found. Claim always live-refreshes and returns 404 if closed. Picker
+  refreshes list after a failed connect.

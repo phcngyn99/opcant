@@ -203,7 +203,30 @@ export default {
         return info
       } catch (error) {
         if (isSessionNotFound(error) && forget(sessionID)) await persistSessions()
+        return null
       }
+    }
+    const revalidateSessions = async () => {
+      const ids = [...sessions.keys()]
+      if (!ids.length) return
+      let changed = false
+      await Promise.all(ids.map(async (sessionID) => {
+        try {
+          const info = await ctx.session.get({ sessionID })
+          if (!info || info.parentID) {
+            if (forget(sessionID)) changed = true
+            activities.delete(sessionID)
+            return
+          }
+          remember(info)
+        } catch (error) {
+          if (isSessionNotFound(error)) {
+            if (forget(sessionID)) changed = true
+            activities.delete(sessionID)
+          }
+        }
+      }))
+      if (changed) await persistSessions()
     }
     const listClaims = () => {
       const cutoff = Date.now() - CLAIM_TTL_MS
@@ -286,8 +309,10 @@ export default {
         const url = new URL(req.url || "/", `http://${HOST}:${port}`)
         if (req.method === "GET" && url.pathname === "/status") return sendJson(res, 200, status(), origin)
         if (req.method === "GET" && url.pathname === "/sessions") {
-          if (activeSessionID) await refreshSession(activeSessionID)
+          await revalidateSessions()
+          if (activeSessionID && sessions.has(activeSessionID)) await refreshSession(activeSessionID)
           const list = [...sessions.values()]
+            .filter((item) => item && typeof item.id === "string" && !item.parentID)
             .sort((a, b) => b.updatedAt - a.updatedAt)
             .map((item) => ({ ...item, running: activities.get(item.id)?.state === "working" }))
           return sendJson(res, 200, { sessions: list }, origin)
@@ -309,8 +334,10 @@ export default {
         if (req.method === "POST" && url.pathname === "/claim") {
           const body = await readJson(req)
           if (!isTabId(body.tabId) || typeof body.sessionId !== "string") throw new Error("tabId and sessionId are required")
-          if (!sessions.has(body.sessionId)) await refreshSession(body.sessionId)
-          if (!sessions.has(body.sessionId)) throw new Error("Session is not available in this OpenCode instance")
+          const live = await refreshSession(body.sessionId)
+          if (!live || live.parentID || !sessions.has(body.sessionId)) {
+            throw httpError(404, "Session is closed or not available in this OpenCode instance")
+          }
           extensionVersion = typeof body.extensionVersion === "string" ? body.extensionVersion : extensionVersion
           const prior = claims.get(Number(body.tabId))
           const now = new Date().toISOString()
