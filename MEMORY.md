@@ -294,6 +294,7 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.6.2 → 1.6.3 covers Send button energy hover glow.
 - 1.6.3 → 1.6.4 covers injected selection surviving extension reload
   (Extension context invalidated).
+- 1.6.4 → 1.6.5 covers bare `pick.then` rejection on free-form drag after reload.
 
 ## 2026-11-23 — Send button energy hover
 
@@ -308,3 +309,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   "Extension context invalidated".
 - Guard with `chrome.runtime.id`, wrap sendMessage, and tear down the overlay
   when the context is gone. User still needs a page refresh for a fresh inject.
+- Free-form drag used `pick.then(...)` without a catch; that still threw
+  uncaught at pointerup after reload. All pick chains go through `trackPick`.
