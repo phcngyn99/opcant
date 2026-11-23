@@ -803,9 +803,63 @@
 
       .count { background: var(--peri-tint); color: var(--color-text-orange); }
 
-      .send-bar .send { width: 100%; background: var(--peri); color: var(--on-peri); box-shadow: none; }
-      .send-bar .send:disabled { background: var(--color-background-muted); color: var(--ink-2); box-shadow: none; }
-      .send-bar .send:hover:not(:disabled) { filter: brightness(1.04); }
+      .send-bar .send {
+        width: 100%;
+        background: var(--peri);
+        color: var(--on-peri);
+        box-shadow: none;
+        transition: background 140ms ease, box-shadow 180ms ease, filter 140ms ease;
+      }
+      .send-bar .send:disabled {
+        background: var(--color-background-muted);
+        color: var(--ink-2);
+        box-shadow: none;
+        filter: none;
+        animation: none;
+      }
+      .send-bar .send:hover:not(:disabled),
+      .send-bar .send:focus-visible:not(:disabled) {
+        background: var(--peri-ink);
+        filter: none;
+        animation: send-energy 900ms ease-in-out infinite;
+        box-shadow:
+          0 0 0 1px color-mix(in srgb, var(--peri-ink) 70%, transparent),
+          0 0 14px 2px color-mix(in srgb, var(--peri) 45%, transparent),
+          0 0 36px 8px color-mix(in srgb, var(--peri) 28%, transparent),
+          0 0 56px 14px color-mix(in srgb, var(--peri-ink) 18%, transparent);
+      }
+      .send-bar .send:active:not(:disabled) {
+        animation: none;
+        filter: brightness(0.96);
+        box-shadow:
+          0 0 0 1px color-mix(in srgb, var(--peri-ink) 55%, transparent),
+          0 0 10px 1px color-mix(in srgb, var(--peri) 30%, transparent);
+      }
+      @keyframes send-energy {
+        0%, 100% {
+          box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--peri-ink) 55%, transparent),
+            0 0 10px 1px color-mix(in srgb, var(--peri) 32%, transparent),
+            0 0 24px 4px color-mix(in srgb, var(--peri) 18%, transparent),
+            0 0 40px 8px color-mix(in srgb, var(--peri-ink) 12%, transparent);
+        }
+        50% {
+          box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--peri-ink) 85%, transparent),
+            0 0 18px 4px color-mix(in srgb, var(--peri) 58%, transparent),
+            0 0 42px 12px color-mix(in srgb, var(--peri) 34%, transparent),
+            0 0 68px 18px color-mix(in srgb, var(--peri-ink) 24%, transparent);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .send-bar .send:hover:not(:disabled),
+        .send-bar .send:focus-visible:not(:disabled) {
+          animation: none;
+          box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--peri-ink) 70%, transparent),
+            0 0 16px 4px color-mix(in srgb, var(--peri) 40%, transparent);
+        }
+      }
 
       .chip.active { background: var(--color-background-gray); color: var(--color-text-gray); box-shadow: none; }
 
