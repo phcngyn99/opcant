@@ -372,3 +372,12 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.7.12: revalidate every cached session on `GET /sessions`; forget + persist
   on not-found. Claim always live-refreshes and returns 404 if closed. Picker
   refreshes list after a failed connect.
+
+## 2026-11-23 — Add target mode Main/Fork/Subagent (1.8.0)
+
+- Spec: `docs/superpowers/specs/2026-11-23-add-target-mode-design.md`
+- Plan: `docs/superpowers/plans/2026-11-23-add-target-mode.md`
+- On-page Add dropdown stores `targetMode` on queue rows. Send creates one
+  shared fork and one shared subagent via `POST /session/ensure-target`.
+- Failed ensure does not post that partition to Main. Subagents stay hidden
+  from the picker (`parentID` filter).

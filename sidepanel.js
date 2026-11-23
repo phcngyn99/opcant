@@ -898,13 +898,28 @@ function queueCommentNode(entry, index) {
   });
 }
 
+function queueTargetModeLabel(entry) {
+  const mode = entry?.targetMode === "fork" || entry?.targetMode === "subagent" ? entry.targetMode : "main";
+  if (mode === "fork") return "Fork";
+  if (mode === "subagent") return "Sub";
+  return "Main";
+}
+
 function queueMetaNode(entry) {
   const label = queueEntryLabel(entry);
-  return h("div", {
-    className: "queue-meta",
-    text: label,
-    attrs: { title: entry?.selector || label }
-  });
+  const modeLabel = queueTargetModeLabel(entry);
+  return h("div", { className: "queue-meta-row" }, [
+    h("span", {
+      className: `queue-mode queue-mode-${modeLabel.toLowerCase()}`,
+      text: modeLabel,
+      attrs: { title: `Target: ${modeLabel}` }
+    }),
+    h("div", {
+      className: "queue-meta",
+      text: label,
+      attrs: { title: entry?.selector || label }
+    })
+  ]);
 }
 
 function queueDismissNode(entry, index) {

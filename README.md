@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.7.11**.
+Current extension version: **1.8.0**.
 
 ## Install
 
@@ -45,8 +45,12 @@ The extension cannot start OpenCode itself.
 
 1. Open the side panel and **click a chat row** to connect.
 2. **Pick** — page toolbar: Pick / Full screen / Free form / **Done**.
-3. Select element, area, or full screen. Write a note. **Add** queues it.
-4. Review **Queue** (always shown). Edit comments inline. **Send** at the bottom.
+3. Select element, area, or full screen. Write a note. **Add** queues it. Use the
+   Add dropdown target: **Main** (default, connected chat), **Fork** (new full
+   chat at Send), or **Sub** (child of main at Send).
+4. Review **Queue** (always shown; mode badge on each row). Edit comments inline.
+   **Send** at the bottom creates one shared fork and one shared subagent for
+   that batch when needed, then delivers.
 5. **Sent** stays visible. Collapsed row shows the prompt with ellipsis; expand
    for image + full prompt.
 

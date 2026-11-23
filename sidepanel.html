@@ -320,6 +320,22 @@
         gap: var(--spacing-1);
         align-content: center;
       }
+      .queue-meta-row {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-2);
+        min-width: 0;
+      }
+      .queue-mode {
+        flex: none;
+        font: 600 var(--font-size-xs, 11px)/1 var(--sans);
+        letter-spacing: 0.02em;
+        color: var(--ink-2);
+        text-transform: uppercase;
+      }
+      .queue-mode-fork { color: var(--color-icon-orange); }
+      .queue-mode-sub { color: var(--ink-2); }
+      .queue-meta-row .queue-meta { min-width: 0; }
       .queue-dismiss {
         display: grid;
         place-items: center;

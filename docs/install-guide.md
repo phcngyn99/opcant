@@ -56,8 +56,10 @@ after changing browser code.
    rectangle to move it. To pick an element with the keyboard, **Tab** to a
    page control and press **Enter**.
 4. Write in the on-page note box. **Full screen** places it at bottom center.
-   **Add** or **Enter** queues the comment. **Shift+Enter** inserts a newline.
-   Use **×** or **Esc** to discard the draft.
+   **Add** or **Enter** queues the comment. Next to Add, choose target **Main**
+   (default), **Fork**, or **Sub**. Fork and Sub sessions are created when you
+   **Send**, not when you Add. **Shift+Enter** inserts a newline. Use **×** or
+   **Esc** to discard the draft.
 5. Add more comments, or choose **Done** to exit annotation mode. Open a
    thumbnail if you need to inspect the crop. Click a queued comment to edit it. Autosave keeps the editor open while you
    type. Blur or **Cmd+Enter** or **Ctrl+Enter** ends the edit. **Esc** discards
@@ -71,7 +73,8 @@ Menus and controls:
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
 - **Queue** and **Sent** headers always show (with chevrons). Each has a
-  **Clear** button. Counts have no badge fill.
+  **Clear** button. Counts have no badge fill. Queue rows show a Main/Fork/Sub
+  target badge.
 - While picking, the panel shows a centered **Done** control. The page toolbar
   also uses text **Done**.
 - Click a **Sent** row to expand image + full prompt. Collapsed row shows the

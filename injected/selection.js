@@ -194,6 +194,26 @@
       button:hover:not(:disabled) { background: var(--color-background-muted); }
       button[type="submit"]:not(:disabled) { background: color-mix(in srgb, var(--color-icon-orange) 78%, var(--color-background-surface)); color: var(--color-on-accent); }
       button[type="submit"]:hover:not(:disabled) { filter: brightness(1.12); }
+      .add-split {
+        display: inline-flex;
+        align-items: stretch;
+        border-radius: var(--radius-element);
+        overflow: hidden;
+      }
+      .add-split button[type="submit"] { border-radius: 0; min-width: 4.5rem; }
+      .add-target {
+        appearance: none;
+        border: 0;
+        margin: 0;
+        padding: var(--spacing-1) var(--spacing-2);
+        min-height: 32px;
+        background: color-mix(in srgb, var(--color-icon-orange) 55%, var(--color-background-surface));
+        color: var(--color-on-accent);
+        font: inherit;
+        font-weight: var(--font-weight-semibold, 600);
+        cursor: pointer;
+      }
+      .add-target:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
       .cancel svg { display: block; width: 16px; height: 16px; }
       button:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
       :focus-visible { outline: 2px solid var(--color-icon-orange); outline-offset: 2px; }
@@ -222,7 +242,14 @@
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
-          <button type="submit" title="Add annotation (Enter)" disabled><span>Add</span> <kbd class="shortcut" aria-hidden="true">↵</kbd></button>
+          <div class="add-split">
+            <button type="submit" title="Add annotation (Enter)" disabled><span>Add</span> <kbd class="shortcut" aria-hidden="true">↵</kbd></button>
+            <select class="add-target" aria-label="Annotation target" title="Annotation target">
+              <option value="main" selected>Main</option>
+              <option value="fork">Fork</option>
+              <option value="subagent">Sub</option>
+            </select>
+          </div>
         </div>
       </form>
     </div>
@@ -259,7 +286,16 @@
   const comment = ui.querySelector("textarea");
   const cancel = ui.querySelector(".cancel");
   const add = ui.querySelector("[type=submit]");
+  const targetModeSelect = ui.querySelector(".add-target");
   const errorText = ui.querySelector(".error");
+  function currentTargetMode() {
+    const value = targetModeSelect?.value;
+    return value === "fork" || value === "subagent" ? value : "main";
+  }
+  function resetTargetMode() {
+    if (targetModeSelect)
+      targetModeSelect.value = "main";
+  }
   const previousFocus = document.activeElement;
   document.documentElement.appendChild(root);
 
@@ -555,6 +591,9 @@
     comment.value = "";
     showError("");
     add.disabled = true;
+    resetTargetMode();
+    if (targetModeSelect)
+      targetModeSelect.disabled = false;
     composer.hidden = true;
     toolbar.hidden = false;
     setFree(false);
@@ -585,6 +624,8 @@
     saving = true;
     cancel.disabled = true;
     add.disabled = true;
+    if (targetModeSelect)
+      targetModeSelect.disabled = true;
     add.firstElementChild.textContent = "Adding…";
     add.lastElementChild.hidden = true;
     comment.readOnly = true;
@@ -595,7 +636,8 @@
         throw new Error(selected?.error || "Could not select this target.");
       const response = await runtimeSend({
         type: "panel_submit_annotation",
-        comment: comment.value
+        comment: comment.value,
+        targetMode: currentTargetMode()
       });
       if (!response?.ok)
         throw new Error(response?.error || "Could not add the annotation.");
@@ -612,6 +654,8 @@
       saving = false;
       cancel.disabled = false;
       add.disabled = !comment.value.trim();
+      if (targetModeSelect)
+        targetModeSelect.disabled = false;
       add.firstElementChild.textContent = "Add";
       add.lastElementChild.hidden = false;
       comment.readOnly = false;
@@ -736,6 +780,8 @@
   composer.addEventListener("submit", save);
   comment.addEventListener("input", () => {
     add.disabled = saving || !comment.value.trim();
+    if (targetModeSelect)
+      targetModeSelect.disabled = saving;
     placeComposer();
   });
   comment.addEventListener("keydown", (event) => {
