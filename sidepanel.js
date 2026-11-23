@@ -806,84 +806,131 @@ function queueNode() {
     ]));
   }
   const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}` });
-  state.queue.forEach((entry, index) => {
-    const rawComment = typeof entry.comment === "string" ? entry.comment.trim() : "";
-    const rect = entry.element?.rect;
-    const label = entry.tag === "viewport" ? "Full screen" : entry.tag === "region"
-      ? (rect ? `Area · ${rect.width} × ${rect.height}` : "Area")
-      : entry.tag || entry.element?.tag || "Element";
-    listContainer.appendChild(h("div", { className: "queue-item" }, [
-      state.queueShots[entry.id] ? h("button", {
-        className: "queue-shot-btn",
-        attrs: { type: "button", "aria-label": `Enlarge screenshot for annotation ${index + 1}`, title: "Enlarge" },
-        on: { click: () => { state.lightbox = state.queueShots[entry.id]; render(); } }
-      }, [h("img", {
-        className: "queue-shot",
-        attrs: { src: state.queueShots[entry.id], alt: "", loading: "lazy" }
-      })]) : null,
-      h("div", { className: "grow" }, [
-        state.editingQueueId === entry.id
-          ? h("textarea", {
-              className: "queue-edit",
-              attrs: {
-                "aria-label": "Edit annotation text",
-                "data-queue-id": entry.id,
-                style: state.editHeight ? `min-height:${state.editHeight}px` : null
-              },
-              on: {
-                input: (event) => {
-                  state.editComment = event.target.value;
-                  if (state.editTimer)
-                    clearTimeout(state.editTimer);
-                  state.editTimer = setTimeout(() => { state.editTimer = null; saveQueueEdit(false); }, 700);
-                },
-                blur: (event) => {
-                  if (!event.target.isConnected)
-                    return;
-                  if (state.editTimer)
-                    clearTimeout(state.editTimer);
-                  state.editTimer = null;
-                  saveQueueEdit();
-                },
-                keydown: (event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    cancelQueueEdit();
-                  }
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    clearTimeout(state.editTimer);
-                    state.editTimer = null;
-                    saveQueueEdit();
-                  }
-                }
-              }
-            })
-          : h("div", {
-              className: `queue-comment${rawComment ? "" : " empty"}`,
-              text: rawComment || "No comment",
-              attrs: { role: "button", tabindex: "0", title: "Click to edit", "aria-label": `Edit annotation ${index + 1}`, "data-queue-id": entry.id },
-              on: {
-                click: () => startQueueEdit(entry),
-                keydown: (event) => { if (event.key === "Enter") { event.preventDefault(); startQueueEdit(entry); } }
-              }
-            }),
-        h("div", { className: "queue-selector", text: label, attrs: { title: entry.selector || label } })
-      ]),
-      h("div", { className: "queue-item-actions" }, [
-        h("button", {
-          className: "icon-btn",
-          text: "×",
-          attrs: { type: "button", "aria-label": `Remove queued annotation ${index + 1}`, title: "Remove" },
-          disabled: state.pending,
-          on: { click: () => removeQueued(entry.id) }
-        })
-      ])
-    ]));
-  });
+  state.queue.forEach((entry, index) => listContainer.appendChild(queueItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;
+}
+
+function queueEntryLabel(entry) {
+  const rect = entry?.element?.rect;
+  if (entry?.tag === "viewport")
+    return "Full screen";
+  if (entry?.tag === "region")
+    return rect ? `Area · ${rect.width} × ${rect.height}` : "Area";
+  return entry?.tag || entry?.element?.tag || "Element";
+}
+
+function queueShotNode(entry, index) {
+  const preview = state.queueShots[entry?.id];
+  if (!preview)
+    return h("div", { className: "queue-mark", attrs: { "aria-hidden": "true" } });
+  return h("button", {
+    className: "queue-shot-btn",
+    attrs: { type: "button", "aria-label": `Enlarge screenshot for annotation ${index + 1}`, title: "Enlarge" },
+    on: { click: () => { state.lightbox = preview; render(); } }
+  }, [h("img", {
+    className: "queue-shot",
+    attrs: { src: preview, alt: "", loading: "lazy" }
+  })]);
+}
+
+function queueCommentNode(entry, index) {
+  const rawComment = typeof entry?.comment === "string" ? entry.comment.trim() : "";
+  if (state.editingQueueId === entry.id) {
+    return h("textarea", {
+      className: "queue-edit",
+      attrs: {
+        "aria-label": "Edit annotation text",
+        "data-queue-id": entry.id,
+        style: state.editHeight ? `min-height:${state.editHeight}px` : null
+      },
+      on: {
+        input: (event) => {
+          state.editComment = event.target.value;
+          if (state.editTimer)
+            clearTimeout(state.editTimer);
+          state.editTimer = setTimeout(() => { state.editTimer = null; saveQueueEdit(false); }, 700);
+        },
+        blur: (event) => {
+          if (!event.target.isConnected)
+            return;
+          if (state.editTimer)
+            clearTimeout(state.editTimer);
+          state.editTimer = null;
+          saveQueueEdit();
+        },
+        keydown: (event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            cancelQueueEdit();
+          }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            clearTimeout(state.editTimer);
+            state.editTimer = null;
+            saveQueueEdit();
+          }
+        }
+      }
+    });
+  }
+  return h("div", {
+    className: `queue-comment${rawComment ? "" : " empty"}`,
+    text: rawComment || "No comment",
+    attrs: {
+      role: "button",
+      tabindex: "0",
+      title: "Click to edit",
+      "aria-label": `Edit annotation ${index + 1}`,
+      "data-queue-id": entry.id
+    },
+    on: {
+      click: () => startQueueEdit(entry),
+      keydown: (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          startQueueEdit(entry);
+        }
+      }
+    }
+  });
+}
+
+function queueMetaNode(entry) {
+  const label = queueEntryLabel(entry);
+  return h("div", {
+    className: "queue-meta",
+    text: label,
+    attrs: { title: entry?.selector || label }
+  });
+}
+
+function queueDismissNode(entry, index) {
+  return h("div", { className: "queue-dismiss" }, [
+    h("button", {
+      className: "icon-btn",
+      text: "×",
+      attrs: {
+        type: "button",
+        "aria-label": `Remove queued annotation ${index + 1}`,
+        title: "Remove"
+      },
+      disabled: state.pending,
+      on: { click: () => removeQueued(entry.id) }
+    })
+  ]);
+}
+
+function queueItemNode(entry, index) {
+  return h("div", { className: "queue-item" }, [
+    queueShotNode(entry, index),
+    h("div", { className: "queue-content" }, [
+      queueCommentNode(entry, index),
+      queueMetaNode(entry)
+    ]),
+    queueDismissNode(entry, index)
+  ]);
 }
 
 function historyStatus(attempt) {
