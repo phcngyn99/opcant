@@ -53,11 +53,15 @@ function broadcastPanelChanged() {
       result.catch(() => {});
   } catch {}
 }
+function normalizeTargetMode(value) {
+  return value === "fork" || value === "subagent" ? value : "main";
+}
 function toQueueSummary(entry) {
   const element = entry?.element || null;
   return {
     id: entry?.id,
     comment: entry?.comment,
+    targetMode: normalizeTargetMode(entry?.targetMode),
     tag: element?.tag,
     selector: element?.selector,
     page: entry?.page ? { url: entry.page.url || "", title: entry.page.title || "" } : null,
@@ -1392,6 +1396,7 @@ async function submitPanelAnnotation(tabId, message) {
     try {
       await annotationQueues.add(scope, {
         comment,
+        targetMode: normalizeTargetMode(message.targetMode),
         page: session.page,
         element: session.element,
         viewport: session.viewport,
@@ -1647,6 +1652,7 @@ function createAnnotationQueueStore() {
     return {
       id: typeof entry.id === "string" && entry.id ? entry.id : crypto.randomUUID(),
       comment,
+      targetMode: normalizeTargetMode(entry.targetMode),
       element: entry.element || null,
       viewport: entry.viewport || null,
       page: entry.page || null,
@@ -1666,6 +1672,7 @@ function createAnnotationQueueStore() {
     return {
       id: typeof raw.id === "string" && raw.id ? raw.id : undefined,
       comment: typeof raw.comment === "string" ? raw.comment : "",
+      targetMode: normalizeTargetMode(raw.targetMode),
       tag: typeof raw.tag === "string" ? raw.tag : rawElement && typeof rawElement.tag === "string" ? rawElement.tag : undefined,
       selector: typeof raw.selector === "string" ? raw.selector : rawElement && typeof rawElement.selector === "string" ? rawElement.selector : undefined,
       page: rawPage ? { url: typeof rawPage.url === "string" ? rawPage.url : "", title: typeof rawPage.title === "string" ? rawPage.title : "" } : null,
@@ -2004,6 +2011,41 @@ async function ensureSiteAccess(tab) {
     throw new Error("Site access was denied for this page.");
   }
 }
+async function ensureSendTarget(claim, mode) {
+  const payload = await postJson(claim.baseUrl, "/session/ensure-target", {
+    parentSessionId: claim.sessionId,
+    mode
+  });
+  const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId : "";
+  if (!sessionId)
+    throw new Error(`OpenCode did not return a ${mode} session id`);
+  return sessionId;
+}
+async function deliverQueueEntries(tab, claim, scope, sessionId, entries) {
+  let sent = 0;
+  let failure = null;
+  for (const entry of entries) {
+    try {
+      await postJson(claim.baseUrl, "/annotation", {
+        ...claimRequestBody(tab.id, sessionId),
+        sessionId,
+        annotation: {
+          comment: entry.comment,
+          page: entry.page,
+          element: entry.element,
+          viewport: entry.viewport,
+          screenshot: entry.screenshot
+        }
+      });
+      await annotationQueues.remove(scope, entry.id);
+      sent += 1;
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+      break;
+    }
+  }
+  return { sent, failure };
+}
 async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
   const claim = claimedTabs.get(tab.id);
   if (!claim?.baseUrl || !claim?.sessionId)
@@ -2021,39 +2063,58 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
     totalCount: entries.length
   });
   let sent = 0;
+  const errors = [];
   try {
     try {
       await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId));
     } catch {}
-    let failure = null;
-    for (const entry of entries) {
+    const groups = {
+      main: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "main"),
+      fork: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "fork"),
+      subagent: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
+    };
+    const targets = { main: claim.sessionId, fork: null, subagent: null };
+    if (groups.fork.length) {
       try {
-        await postJson(claim.baseUrl, "/annotation", {
-          ...claimRequestBody(tab.id, claim.sessionId),
-          annotation: {
-            comment: entry.comment,
-            page: entry.page,
-            element: entry.element,
-            viewport: entry.viewport,
-            screenshot: entry.screenshot
-          }
-        });
-        await annotationQueues.remove(scope, entry.id);
-        sent += 1;
+        targets.fork = await ensureSendTarget(claim, "fork");
       } catch (error) {
-        failure = error instanceof Error ? error : new Error(String(error));
-        break;
+        errors.push(error instanceof Error ? error.message : String(error));
       }
     }
+    if (groups.subagent.length) {
+      try {
+        targets.subagent = await ensureSendTarget(claim, "subagent");
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+    for (const mode of ["main", "fork", "subagent"]) {
+      const group = groups[mode];
+      if (!group.length)
+        continue;
+      const sessionId = targets[mode];
+      if (!sessionId) {
+        if (mode !== "main")
+          continue;
+        errors.push("Main session is not available");
+        continue;
+      }
+      const result = await deliverQueueEntries(tab, claim, scope, sessionId, group);
+      sent += result.sent;
+      if (result.failure)
+        errors.push(result.failure.message);
+    }
     await annotationQueues.clearInFlight(scope);
-    if (failure) {
+    const failed = entries.length - sent;
+    const errorText = errors.filter(Boolean).join("; ");
+    if (failed > 0 || errorText) {
       const record = {
         attemptId,
         timestamp,
         status: sent > 0 ? "partial" : "failed",
         sentCount: sent,
         totalCount: entries.length,
-        error: failure.message,
+        error: errorText || "Failed to send queued annotations",
         entryIds: entries.map((entry) => entry.id),
         snapshots: entries.map(toQueueSummary)
       };
@@ -2062,12 +2123,12 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
         tabId: tab.id,
         sent,
         total: entries.length,
-        error: failure.message
+        error: record.error
       });
-      await showAnnotationError(tab.id, `Failed to send queued annotations (${sent} of ${entries.length} delivered): ${failure.message}`).catch(() => {});
+      await showAnnotationError(tab.id, `Failed to send queued annotations (${sent} of ${entries.length} delivered): ${record.error}`).catch(() => {});
       await injectConnectionOverlay(tab.id, true).catch(() => {});
       const unsent = annotationQueues.list(scope).map(toQueueSummary);
-      return { ok: false, sent, failed: entries.length - sent, error: failure.message, unsent, history: record };
+      return { ok: false, sent, failed, error: record.error, unsent, history: record };
     }
     const record = {
       attemptId,
@@ -2092,10 +2153,10 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     try {
-      await annotationQueues.clearInFlight(tab.id);
+      await annotationQueues.clearInFlight(scope);
     } catch {}
     try {
-      await annotationQueues.recordAttempt(tab.id, {
+      await annotationQueues.recordAttempt(scope, {
         attemptId,
         timestamp,
         status: sent > 0 ? "partial" : "failed",
@@ -2519,6 +2580,7 @@ async function startAnnotationMode(tabOverride) {
     try {
       await annotationQueues.add(claim.sessionId, {
         comment: picked.comment || "",
+        targetMode: normalizeTargetMode(picked.targetMode),
         page: {
           url: tab.url || "",
           title: tab.title || ""

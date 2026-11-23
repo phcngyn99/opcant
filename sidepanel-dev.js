@@ -93,6 +93,7 @@
           {
             id: "dev-queue-1",
             hasScreenshot: true,
+            targetMode: "main",
             comment: "The pricing card jumps when the billing toggle switches. Keep the height fixed so the CTA doesn't move.",
             tag: "section",
             selector: "#pricing .pricing-grid"
@@ -100,6 +101,7 @@
           {
             id: "dev-queue-2",
             hasScreenshot: true,
+            targetMode: "fork",
             comment: "This CTA reads 'Start free trial' but goes to a signup form asking for a card. Either rename it or link it to the email-only signup.",
             tag: "button",
             selector: "#pricing .cta-primary"
@@ -107,6 +109,7 @@
           {
             id: "dev-queue-3",
             hasScreenshot: true,
+            targetMode: "subagent",
             comment: "Contrast on the footnote text is too low against the gray background - hard to read on an outdoor screen.",
             tag: "p",
             selector: "#pricing .footnote"

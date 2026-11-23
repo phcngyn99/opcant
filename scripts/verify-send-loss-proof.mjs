@@ -17,19 +17,38 @@ const sessionArea = {
   },
 };
 
-const fetchPlan = { annotation: [], activity: [] };
+const fetchPlan = { annotation: [], activity: [], ensureTarget: [] };
 let activityCalls = 0;
 let lastActivityUrl = "";
+let ensureTargetCalls = [];
+let annotationBodies = [];
 function setAnnotationBehaviors(list) {
   fetchPlan.annotation = list.slice();
+}
+function setEnsureTargetBehaviors(list) {
+  fetchPlan.ensureTarget = list.slice();
 }
 function jsonResponse(status, payload) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
 }
-async function fetchStub(url) {
+async function fetchStub(url, options = {}) {
   const u = String(url);
+  let body = null;
+  if (typeof options.body === "string") {
+    try { body = JSON.parse(options.body); } catch { body = null; }
+  }
   if (u.endsWith("/claim") || u.endsWith("/unclaim")) return jsonResponse(200, { ok: true });
+  if (u.endsWith("/session/ensure-target")) {
+    ensureTargetCalls.push(body);
+    const next = fetchPlan.ensureTarget.length ? fetchPlan.ensureTarget.shift() : null;
+    if (next instanceof Error) throw next;
+    if (next && typeof next === "object" && next.status)
+      return jsonResponse(next.status, next.payload);
+    const mode = body?.mode === "subagent" ? "subagent" : "fork";
+    return jsonResponse(200, { ok: true, sessionId: `target-${mode}-1`, mode });
+  }
   if (u.endsWith("/annotation")) {
+    annotationBodies.push(body);
     const next = fetchPlan.annotation.length ? fetchPlan.annotation.shift() : "ok";
     if (next instanceof Error) throw next;
     if (next && typeof next === "object") return jsonResponse(next.status, next.payload);
@@ -85,9 +104,10 @@ await new Promise((r) => setTimeout(r, 20));
 const { annotationQueues, claimedTabs, createAnnotationQueueStore } = sandbox;
 assert.equal(typeof sandbox.sendQueuedAnnotations, "function", "sendQueuedAnnotations is defined");
 
-function seedEntry(tabId, comment) {
+function seedEntry(tabId, comment, extra = {}) {
   return annotationQueues.add(scopeOf(tabId), {
     comment,
+    ...extra,
     page: { url: "https://example.com/", title: "Example" },
     element: { selector: "#x", tag: "div", role: null, text: "hi", className: "a b" },
     viewport: null,
@@ -353,6 +373,86 @@ function historyJson(tabId) {
   assert.equal(res.sent, 0, "10: nothing sent for session B");
   assert.equal(annotationQueues.list("sess-a").length, 1, "10: session A queue untouched by B's send");
   console.log("PASS 10: queue + history are scoped per session");
+}
+
+{
+  const tab = 111;
+  setClaim(tab, "sess-target-mode");
+  const forkId = await seedEntry(tab, "fork me", { targetMode: "fork" });
+  const legacyId = await seedEntry(tab, "legacy");
+  const junkId = await seedEntry(tab, "junk mode", { targetMode: "nope" });
+  const rows = annotationQueues.list(scopeOf(tab));
+  const fork = rows.find((e) => e.id === forkId);
+  const legacy = rows.find((e) => e.id === legacyId);
+  const junk = rows.find((e) => e.id === junkId);
+  assert.equal(fork?.targetMode, "fork", "11: fork targetMode stored");
+  assert.equal(legacy?.targetMode, "main", "11: missing targetMode defaults to main");
+  assert.equal(junk?.targetMode, "main", "11: invalid targetMode coerced to main");
+  assert.equal(typeof sandbox.normalizeTargetMode, "function", "11: normalizeTargetMode exported");
+  assert.equal(sandbox.normalizeTargetMode("subagent"), "subagent", "11: subagent kept");
+  assert.equal(sandbox.normalizeTargetMode(undefined), "main", "11: undefined -> main");
+  const summary = sandbox.toQueueSummary(fork);
+  assert.equal(summary.targetMode, "fork", "11: summary exposes targetMode");
+  console.log("PASS 11: queue targetMode stored, defaulted, and summarized");
+}
+
+{
+  const tab = 112;
+  ensureTargetCalls = [];
+  annotationBodies = [];
+  setEnsureTargetBehaviors([]);
+  setAnnotationBehaviors([]);
+  setClaim(tab, "sess-mix");
+  await seedEntry(tab, "main note");
+  await seedEntry(tab, "fork note", { targetMode: "fork" });
+  setEnsureTargetBehaviors([{ status: 501, payload: { ok: false, error: "no fork api" } }]);
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "12: mixed send reports not ok when fork ensure fails");
+  assert.equal(res.sent, 1, "12: main item still delivered");
+  const left = annotationQueues.list(scopeOf(tab));
+  assert.equal(left.length, 1, "12: fork item remains queued");
+  assert.equal(left[0].targetMode, "fork", "12: remaining item is the fork one");
+  assert.equal(ensureTargetCalls.length, 1, "12: one ensure-target call");
+  assert.equal(ensureTargetCalls[0]?.mode, "fork", "12: ensure mode fork");
+  console.log("PASS 12: fork ensure failure keeps fork items; main can complete");
+}
+
+{
+  const tab = 113;
+  ensureTargetCalls = [];
+  annotationBodies = [];
+  setEnsureTargetBehaviors([]);
+  setAnnotationBehaviors([]);
+  setClaim(tab, "sess-sub-fail");
+  await seedEntry(tab, "sub note", { targetMode: "subagent" });
+  setEnsureTargetBehaviors([{ status: 501, payload: { ok: false, error: "no sub api" } }]);
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "13: sub ensure fail is not ok");
+  assert.equal(res.sent, 0, "13: nothing delivered");
+  const left = annotationQueues.list(scopeOf(tab));
+  assert.equal(left.length, 1, "13: sub item remains");
+  assert.equal(left[0].targetMode, "subagent", "13: not rewritten to main");
+  assert.equal(annotationBodies.length, 0, "13: no annotation posted to main");
+  console.log("PASS 13: subagent ensure failure does not post to main");
+}
+
+{
+  const tab = 114;
+  ensureTargetCalls = [];
+  annotationBodies = [];
+  setEnsureTargetBehaviors([]);
+  setAnnotationBehaviors([]);
+  setClaim(tab, "sess-shared-fork");
+  await seedEntry(tab, "fork a", { targetMode: "fork" });
+  await seedEntry(tab, "fork b", { targetMode: "fork" });
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, true, "14: shared fork send ok");
+  assert.equal(res.sent, 2, "14: both fork items delivered");
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 0, "14: queue drained");
+  assert.equal(ensureTargetCalls.length, 1, "14: one shared ensure-target for fork");
+  assert.equal(annotationBodies.length, 2, "14: two annotation posts");
+  assert.ok(annotationBodies.every((b) => b?.sessionId === "target-fork-1"), "14: both posts use shared fork id");
+  console.log("PASS 14: two fork items share one ensure-target session");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

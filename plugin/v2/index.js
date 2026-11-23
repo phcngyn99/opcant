@@ -228,6 +228,62 @@ export default {
       }))
       if (changed) await persistSessions()
     }
+    const sessionIdOf = (value) => {
+      if (!value) return null
+      if (typeof value === "string") return value
+      if (typeof value.id === "string") return value.id
+      if (typeof value.sessionID === "string") return value.sessionID
+      if (typeof value.sessionId === "string") return value.sessionId
+      if (value.data) return sessionIdOf(value.data)
+      return null
+    }
+    const ensureTargetSession = async (parentSessionId, mode) => {
+      if (mode !== "fork" && mode !== "subagent") throw httpError(400, "mode must be fork or subagent")
+      const parent = await refreshSession(parentSessionId)
+      if (!parent || parent.parentID) throw httpError(404, "Parent session is closed or not available")
+      const parentTitle = parent.title || parentSessionId.slice(0, 8)
+      const title =
+        mode === "fork" ? `Annotate fork · ${parentTitle}`.slice(0, 120) : `Annotate sub · ${parentTitle}`.slice(0, 120)
+      const directory = parent.location?.directory || parent.directory || ctx.location.directory
+      let created = null
+      if (mode === "fork") {
+        if (typeof ctx.session.fork === "function") {
+          created = await ctx.session.fork({ sessionID: parentSessionId, title })
+        } else if (typeof ctx.session.create === "function") {
+          created = await ctx.session.create({ title, directory, location: { directory } })
+        } else {
+          throw httpError(501, "This OpenCode version cannot create fork sessions from the plugin")
+        }
+      } else if (typeof ctx.session.create === "function") {
+        created = await ctx.session.create({
+          title,
+          directory,
+          location: { directory },
+          parentID: parentSessionId,
+          parentId: parentSessionId,
+        })
+      } else if (typeof ctx.session.spawn === "function") {
+        created = await ctx.session.spawn({ sessionID: parentSessionId, title })
+      } else if (typeof ctx.session.child === "function") {
+        created = await ctx.session.child({ sessionID: parentSessionId, title })
+      } else {
+        throw httpError(501, "This OpenCode version cannot create subagent sessions from the plugin")
+      }
+      const sessionID = sessionIdOf(created)
+      if (!sessionID) throw httpError(500, "OpenCode did not return a session id")
+      try {
+        const info = await ctx.session.get({ sessionID })
+        if (mode === "fork") remember(info || { id: sessionID, title, location: { directory } })
+        else if (info && !info.parentID) {
+          // Child APIs that omit parentID would wrongly enter the picker; force forget.
+          sessions.delete(sessionID)
+        }
+      } catch {
+        if (mode === "fork") remember({ id: sessionID, title, location: { directory }, time: { created: Date.now() } })
+      }
+      if (mode === "fork") await persistSessions()
+      return sessionID
+    }
     const listClaims = () => {
       const cutoff = Date.now() - CLAIM_TTL_MS
       for (const [tabId, claim] of claims) {
@@ -380,6 +436,15 @@ export default {
           const now = new Date().toISOString()
           claims.set(Number(body.tabId), { ...(claim || {}), sessionId: sessionID, claimedAt: claim?.claimedAt || now, lastSeenAt: now })
           return sendJson(res, 200, { ok: true, sessionId: sessionID }, origin)
+        }
+        if (req.method === "POST" && url.pathname === "/session/ensure-target") {
+          const body = await readJson(req)
+          const parentSessionId = typeof body.parentSessionId === "string" ? body.parentSessionId : ""
+          const mode = body.mode === "fork" || body.mode === "subagent" ? body.mode : ""
+          if (!parentSessionId || parentSessionId.startsWith("plugin:v2:")) throw new Error("parentSessionId is required")
+          if (!mode) throw httpError(400, "mode must be fork or subagent")
+          const sessionId = await ensureTargetSession(parentSessionId, mode)
+          return sendJson(res, 200, { ok: true, sessionId, mode }, origin)
         }
         if (req.method === "POST" && url.pathname === "/session/close") {
           const body = await readJson(req)

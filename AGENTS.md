@@ -60,6 +60,9 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
 - Picker: click a session row to connect (`connect_tab_to_session`). That is
   how the extension opens/links a chat. Sort running chats first. Do not gray
   rows out.
+- Add target modes: Main (default), Fork, Subagent. Stored on queue as
+  `targetMode`. Create fork/sub at Send only (`/session/ensure-target`). One
+  shared target per mode per Send. Never fall back fork/sub posts to Main.
 - Queue and Sent always render (empty copy when empty). Section chevrons stay.
   Counts have no badge background. Both sections use a **Clear** text button.
 - While picking, panel shows centered **Done** only (no “Pick on page”).
