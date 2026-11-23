@@ -13,7 +13,9 @@ assert.ok(panel.includes('"aria-label": `Edit prompt for'), "pencil control has 
 assert.ok(panel.includes("Original screenshot unavailable. Resend is disabled."), "missing screenshot explains disabled resend");
 assert.ok(panel.includes('"aria-label": editing ? "Cancel prompt edit"'), "Done editor has an accessible cancel control");
 assert.ok(panel.includes('text: state.doneBusy ? "Resending…" : "Resend"'), "editor exposes a Resend action");
+assert.match(panel, /const scrollTop = document\.scrollingElement\?\.scrollTop[\s\S]*?app\.replaceChildren\(ui\)[\s\S]*?document\.scrollingElement\.scrollTop = scrollTop/, "panel rerenders preserve scroll position during section toggles");
 assert.ok(panelCss.includes(".send-bar .btn") && panel.includes('className: "btn full send"'), "Done resend spans the panel width");
+assert.match(panelCss, /html\s*\{[^}]*scrollbar-gutter:\s*stable;/, "section toggles keep viewport width stable when scrollbar state changes");
 assert.match(composer, /\.add-mode-pill\s*\{[^}]*left:\s*0;[^}]*transform:\s*none;/, "mode badge starts at second d");
 assert.match(composer, /\.actions\s*\{[^}]*align-items:\s*center;[^}]*\}/, "composer actions align controls");
 assert.match(composer, /width:\s*min\(320px,\s*calc\(100vw - 2 \* var\(--spacing-3\)\)\)[\s\S]*?max-width:\s*calc\(100vw - 2 \* var\(--spacing-3\)\)/, "composer width stays inside viewport");

@@ -866,10 +866,13 @@ function selectionNode() {
   const label = info.tag === "viewport" ? "Full screen" : info.tag === "region"
     ? "Area" : info.tag || "Element";
   const path = info.selector || label;
+  const displayPath = path.split(/\s*>\s*/).map((part, index, parts) =>
+    index === parts.length - 1 ? part : part.length > 1 ? `${part.slice(0, 1)}..` : part
+  ).join(" > ");
   root.appendChild(h("div", { className: "element-row" }, [
     h("button", {
       className: "element-info grow",
-      text: label,
+      text: displayPath,
       attrs: { type: "button", title: `${path} — click to copy` },
       disabled: state.pending,
       on: {
@@ -1529,7 +1532,6 @@ function panelHeaderNode({ titleChildren, startAction = null, endAction = null }
       h("div", { className: "row header-title" }, titleChildren || []),
       h("div", { className: "header-actions", attrs: { role: "group", "aria-label": "Panel actions" } }, [
         headerSlotNode(startAction),
-        headerSlotNode(themeButtonNode()),
         headerSlotNode(endAction)
       ])
     ])
@@ -1584,6 +1586,7 @@ function connectedNode() {
   if (history)
     root.appendChild(history);
   root.appendChild(doneNode());
+  root.appendChild(themeFooterNode());
   const sendBar = sendBarNode();
   if (sendBar)
     root.appendChild(sendBar);
@@ -1613,8 +1616,10 @@ function buildUI() {
   }
   if (state.claim)
     root.appendChild(connectedNode());
-  else
+  else {
     root.appendChild(sessionsNode());
+    root.appendChild(themeFooterNode());
+  }
   if (state.lightbox)
     root.appendChild(lightboxNode());
   if (!state.claim && state.toast)
@@ -1637,6 +1642,7 @@ function render() {
     }
   }
   const activeTag = active?.tagName;
+  const scrollTop = document.scrollingElement?.scrollTop || 0;
   const previousLightbox = app.querySelector(".lightbox");
   if (state.lightbox && !previousLightbox)
     state.previewReturnLabel = active?.getAttribute("aria-label");
@@ -1653,6 +1659,8 @@ function render() {
     }, 260);
   }
   app.replaceChildren(ui);
+  if (document.scrollingElement)
+    document.scrollingElement.scrollTop = scrollTop;
   if (state.focusDoneEdit) {
     state.focusDoneEdit = false;
     const donePrompt = ui.querySelector(".done-prompt");
@@ -1796,6 +1804,10 @@ function themeButtonNode() {
     },
     on: { click: cycleTheme }
   }, [icon(state.theme === "light" ? "sun" : state.theme === "dark" ? "moon" : "auto", 14)]);
+}
+
+function themeFooterNode() {
+  return h("div", { className: "theme-footer" }, [themeButtonNode()]);
 }
 
 function cycleTheme() {
