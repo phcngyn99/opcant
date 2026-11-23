@@ -119,8 +119,23 @@
         align-items: center;
         padding: var(--spacing-1) var(--spacing-1) var(--spacing-1) var(--spacing-3);
       }
-      .toolbar { padding: var(--spacing-1); gap: var(--spacing-1); pointer-events: auto; }
-      .toolbar button { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-1); padding-inline: var(--spacing-2); white-space: nowrap; }
+      .toolbar {
+        padding: var(--spacing-1);
+        gap: var(--spacing-1);
+        pointer-events: auto;
+        max-width: calc(100vw - 2 * var(--spacing-3));
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .toolbar button {
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--spacing-1);
+        padding-inline: var(--spacing-2);
+        white-space: nowrap;
+      }
       .toolbar svg { flex: none; width: 16px; height: 16px; }
       .toolbar button[aria-pressed="true"] { background: var(--color-background-orange); color: var(--color-text-orange); }
       .toolbar .done {
@@ -143,22 +158,40 @@
       }
       form {
         width: min(320px, calc(100vw - 2 * var(--spacing-3)));
+        max-width: calc(100vw - 2 * var(--spacing-3));
         max-height: calc(100dvh - 2 * var(--spacing-3));
         overflow: auto;
+        overscroll-behavior: contain;
         padding: var(--spacing-3);
+        padding-inline-end: calc(var(--spacing-3) + 28px);
+        box-sizing: border-box;
       }
       .target {
         overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        min-width: 0;
         font-weight: var(--font-weight-semibold, 600);
         margin-block-end: var(--spacing-2);
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
-        gap: var(--spacing-2);
+        gap: 2px var(--spacing-2);
+        padding-inline-end: var(--spacing-2);
       }
-      .target-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      .target-type { color: var(--color-text-secondary); font-weight: normal; }
+      .target-label {
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .target-type {
+        color: var(--color-text-secondary);
+        font-weight: normal;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       textarea, button { font: inherit; color: inherit; border: 0; }
       textarea {
         display: block;
@@ -221,6 +254,11 @@
       .add-split.is-disabled {
         background: var(--color-background-muted);
         color: var(--color-text-secondary);
+      }
+      /* Empty note: keep orange so mode toggle stays inviting; dim only the Add face */
+      .add-split:not(.is-disabled):not(.can-add) button[type="submit"] {
+        opacity: 0.55;
+        cursor: default;
       }
       .add-split button[type="submit"] {
         position: relative;
@@ -307,14 +345,19 @@
         position: absolute;
         right: 0;
         bottom: calc(100% + 6px);
-        z-index: 20;
-        min-width: 104px;
+        z-index: 5;
+        min-width: 7.5rem;
+        max-width: min(12rem, calc(100vw - 2 * var(--spacing-3)));
         padding: 4px;
         border-radius: var(--radius-element);
-        background: var(--color-icon-orange);
-        color: var(--color-on-accent);
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 70%, transparent), var(--shadow-med);
+        background: var(--color-background-surface);
+        color: var(--color-text);
+        box-shadow: var(--shadow-med), 0 0 0 1px var(--color-border-emphasized);
         display: none;
+      }
+      .add-mode-menu[data-flip="true"] {
+        bottom: auto;
+        top: calc(100% + 6px);
       }
       .add-mode-menu[data-open="true"] { display: grid; gap: 2px; }
       .add-mode-option {
@@ -349,7 +392,25 @@
       .cancel svg { display: block; width: 16px; height: 16px; }
       button:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
       :focus-visible { outline: 2px solid var(--color-icon-orange); outline-offset: 2px; }
-      .error { color: var(--color-text-red); margin: var(--spacing-2) 0 0; }
+      .error { color: var(--color-text-red); margin: var(--spacing-2) 0 0; overflow-wrap: anywhere; }
+      @media (max-width: 420px) {
+        form {
+          width: calc(100vw - 2 * var(--spacing-2));
+          max-width: calc(100vw - 2 * var(--spacing-2));
+          padding: var(--spacing-2);
+          padding-inline-end: calc(var(--spacing-2) + 28px);
+        }
+        .toolbar {
+          max-width: calc(100vw - 2 * var(--spacing-2));
+        }
+        .toolbar button { padding-inline: var(--spacing-1); min-height: 34px; }
+        .toolbar .done { min-width: 44px; }
+        textarea { min-height: 3.25em; max-height: min(30dvh, 10em); }
+      }
+      @media (max-height: 480px) {
+        textarea { min-height: 2.75em; max-height: min(28dvh, 8em); }
+        form { max-height: calc(100dvh - var(--spacing-2)); }
+      }
   `;
   function glyph(path) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -458,7 +519,17 @@
       return;
     modeMenu.hidden = false;
     modeMenu.dataset.open = "true";
+    modeMenu.dataset.flip = "false";
     modeToggle.setAttribute("aria-expanded", "true");
+    // Keep menu in viewport: flip below if not enough room above.
+    const mr = modeMenu.getBoundingClientRect();
+    if (mr.top < 8)
+      modeMenu.dataset.flip = "true";
+    const mr2 = modeMenu.getBoundingClientRect();
+    if (mr2.right > innerWidth - 8)
+      modeMenu.style.right = `${Math.max(0, mr2.right - (innerWidth - 8))}px`;
+    else
+      modeMenu.style.right = "0px";
   }
   function toggleModeMenu() {
     if (modeMenu?.dataset.open === "true")
@@ -470,13 +541,20 @@
     setTargetMode("main");
     closeModeMenu();
   }
-  function setAddControlsDisabled(disabled) {
-    add.disabled = disabled;
+  function syncAddControls() {
+    // Mode chooser is available as soon as a target is locked — note text not required.
+    // Only the Add face waits for a non-empty note. Saving locks everything.
+    const hasNote = !!comment.value.trim();
+    const canMode = !!lockedRect && !saving;
+    const canAdd = canMode && hasNote;
+    add.disabled = !canAdd;
     if (modeToggle)
-      modeToggle.disabled = disabled;
-    if (addSplit)
-      addSplit.classList.toggle("is-disabled", disabled);
-    if (disabled)
+      modeToggle.disabled = !canMode;
+    if (addSplit) {
+      addSplit.classList.toggle("is-disabled", !canMode);
+      addSplit.classList.toggle("can-add", canAdd);
+    }
+    if (!canMode)
       closeModeMenu();
   }
   function eventPath(event) {
@@ -806,6 +884,7 @@
     targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : kind;
     target.title = element.selector || label;
     placeComposer();
+    syncAddControls();
     comment.focus({ preventScroll: true });
     trackPick(requestPick(element));
   }
@@ -817,7 +896,7 @@
     pick = null;
     comment.value = "";
     showError("");
-    setAddControlsDisabled(true);
+    syncAddControls();
     resetTargetMode();
     composer.hidden = true;
     toolbar.hidden = false;
@@ -848,7 +927,7 @@
       return;
     saving = true;
     cancel.disabled = true;
-    setAddControlsDisabled(true);
+    syncAddControls();
     const addLabel = add.querySelector(".add-label");
     if (addLabel) addLabel.textContent = "Adding…";
     if (modePill) modePill.hidden = true;
@@ -877,7 +956,7 @@
     } finally {
       saving = false;
       cancel.disabled = false;
-      setAddControlsDisabled(!comment.value.trim());
+      syncAddControls();
       if (addLabel) addLabel.textContent = "Add";
       if (modePill) modePill.hidden = false;
       comment.readOnly = false;
@@ -1001,7 +1080,7 @@
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);
   comment.addEventListener("input", () => {
-    setAddControlsDisabled(saving || !comment.value.trim());
+    syncAddControls();
     placeComposer();
   });
   comment.addEventListener("keydown", (event) => {
