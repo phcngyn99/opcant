@@ -209,3 +209,27 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - The test browser is shared with the user: panel state flips mid-verification
   (their picks/cancels reset selection sessions). Verify with explicit tabIds
   and re-check state right before asserting.
+
+## 2026-11-21 — in-page annotation workflow
+
+- The side panel starts annotation mode. A click selects an element, and a drag
+  selects a viewport rectangle represented by an element payload with
+  `tag: "region"` and a rectangle. The editor sits beside the selection in
+  a shadow root to isolate it from page styles.
+- Add persists through the connected session's queue and keeps annotation mode
+  active. The worker waits for the preview capture and reuses it on submit.
+
+## 2026-11-21 — annotation editor polish
+
+- The selected target stays fixed until the draft is saved or discarded.
+- The page editor uses the bundled Astryx theme through shadow-root stylesheets
+  and repositions as the comment grows. The toolbar confirms successful adds.
+
+## 2026-11-21 — keyboard review and documentation
+
+- In annotation mode, Tab can focus a page control and Enter selects it.
+  Pointer picks inside a button or link select the interactive element.
+- The panel can enlarge the current crop, and its Discard action makes the
+  effect on the draft explicit. First-party source comments were removed.
+- The install guide documents the unpacked build and bundled v2 plugin. The
+  privacy page distinguishes browser storage, plugin files, and model delivery.

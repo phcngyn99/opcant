@@ -20,8 +20,6 @@ function httpError(status, message) {
   return Object.assign(new Error(message), { status })
 }
 
-// The protocol types name this error SessionNotFoundError, but OpenCode 2.0.27
-// throws it from the in-process session API as "Session.NotFoundError".
 function isSessionNotFound(error) {
   return error?._tag === "SessionNotFoundError" || error?._tag === "Session.NotFoundError"
 }
@@ -98,6 +96,7 @@ function annotationPrompt(annotation) {
   const page = annotation.page || {}
   const element = annotation.element || {}
   const rect = element.rect || {}
+  const isArea = element.tag === "region"
   const viewport = annotation.viewport || {}
   return [
     "Browser annotation from Chrome",
@@ -111,15 +110,17 @@ function annotationPrompt(annotation) {
     typeof annotation.tabId === "number" ? `Tab ID: ${annotation.tabId}` : "Tab ID:",
     `Viewport: width=${viewport.width ?? ""} height=${viewport.height ?? ""} devicePixelRatio=${viewport.devicePixelRatio ?? ""}`,
     "",
-    "Selected element:",
-    `Selector: ${element.selector || ""}`,
-    `Tag: ${element.tag || ""}`,
-    `Role: ${element.role || ""}`,
-    `Text: ${element.text || ""}`,
-    `Aria label: ${element.ariaLabel || ""}`,
+    isArea ? "Selected viewport area:" : "Selected element:",
+    ...(isArea ? [] : [
+      `Selector: ${element.selector || ""}`,
+      `Tag: ${element.tag || ""}`,
+      `Role: ${element.role || ""}`,
+      `Text: ${element.text || ""}`,
+      `Aria label: ${element.ariaLabel || ""}`,
+    ]),
     `Rect: x=${rect.x ?? ""} y=${rect.y ?? ""} width=${rect.width ?? ""} height=${rect.height ?? ""}`,
     "",
-    "Inspect the screenshot and selected-element metadata, then make the appropriate code change.",
+    "Inspect the screenshot and selection metadata, then make the appropriate code change.",
   ].join("\n")
 }
 
@@ -201,7 +202,6 @@ export default {
         remember(info)
         return info
       } catch (error) {
-        // Only a missing session is dropped; transient errors keep the cache.
         if (isSessionNotFound(error) && forget(sessionID)) await persistSessions()
       }
     }
@@ -345,7 +345,6 @@ export default {
           try {
             await ctx.session.remove({ sessionID })
           } catch (error) {
-            // Already deleted elsewhere counts as closed.
             if (!isSessionNotFound(error)) throw error
           }
           forget(sessionID)

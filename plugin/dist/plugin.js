@@ -1,4 +1,3 @@
-// src/plugin.ts
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { basename, dirname, join } from "path";

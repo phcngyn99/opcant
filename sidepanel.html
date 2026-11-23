@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>OpenCode Annotation</title>
+    <title>Codex Annotate</title>
     <link rel="stylesheet" href="vendor/astryx/theme.css">
     <style>
       :root {
@@ -56,14 +56,14 @@
         padding: var(--spacing-4); max-width: 420px; margin-inline: auto; overflow-x: visible;
       }
       button, textarea { font: inherit; }
-      button, .textarea, .search, .session-row, .queue-item, .history-item {
+      button, .search, .session-row, .queue-item, .history-item {
         transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
       }
       :focus-visible { outline: 2px solid var(--peri-ink); outline-offset: 2px; }
       .ic { flex: none; }
       .ic * { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
       .root { display: flex; flex-direction: column;
-        min-height: calc(100dvh - 2 * var(--spacing-4)); gap: var(--spacing-6);
+        min-height: calc(100dvh - 2 * var(--spacing-4)); gap: var(--spacing-4);
       }
       .root:has(.send-bar) .toast { bottom: calc(2 * var(--spacing-8) + var(--spacing-4)); }
       .section { display: flex; flex-direction: column; margin-top: var(--spacing-2);
@@ -83,7 +83,7 @@
         position: sticky;
         bottom: 0;
         z-index: 10;
-        display: flex; margin: auto calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)); padding: var(--spacing-4); background: var(--paper); box-shadow: none;
+        display: flex; margin: auto calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)); padding: var(--spacing-4); background: var(--paper); box-shadow: 0 -1px var(--line);
       }
       .send-bar .btn { padding: var(--spacing-3) var(--spacing-4); font-size: var(--font-size-base); }
 
@@ -158,18 +158,6 @@
       .toast.error {  box-shadow: var(--shadow-low);
         background: var(--red-tint); color: var(--red-ink);
       }
-      .added-tick {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--spacing-1);
-        padding: var(--spacing-1) var(--spacing-3);
-        border-radius: var(--r-sm);
-        background: var(--green-tint);
-        color: var(--green-ink);
-        font: 600 var(--font-size-sm)/1.4 var(--sans);
-        white-space: nowrap;
-        flex: none;
-      }
       .count {
         min-width: 20px;
         padding: var(--spacing-1) var(--spacing-2);
@@ -191,16 +179,6 @@
       }
       .grow { flex: 1 1 auto; min-width: 0; }
       .row { display: flex; align-items: center; gap: var(--spacing-2); }
-      .row.split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-2); }
-      .row.split .btn.ghost {
-        box-shadow: 0 0 0 1px var(--line);
-        background: transparent;
-        color: var(--ink-2);
-      }
-      .row.split .btn.ghost:hover:not(:disabled) {
-        background: var(--wash);
-        color: var(--ink);
-      }
       .row.end { justify-content: flex-end; }
       .row.between { justify-content: space-between; align-items: flex-start; }
       .section-head { display: flex; align-items: center; gap: var(--spacing-1); }
@@ -209,11 +187,10 @@
       .section-toggle.closed .ic { transform: rotate(-90deg); }
       .list.collapsed { display: none; }
       .section-head .title {
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        font-size: var(--font-size-xs);
-        color: var(--ink-2);
- display: flex; align-items: center; gap: var(--spacing-2); }
+        font-size: var(--font-size-base);
+        color: var(--ink);
+        display: flex; align-items: center; gap: var(--spacing-2);
+      }
       .card {
         border-radius: var(--r-lg);
         display: flex;
@@ -234,20 +211,16 @@
         font-weight: 600;
       }
 
-      .textarea {
-        width: 100%;
-        resize: vertical;
-        border-radius: var(--r);
-        box-shadow: none;
-        background: var(--field);
-        color: var(--ink);
-        padding: var(--spacing-3) var(--spacing-3);
-        font: var(--font-size-base)/1.45 var(--sans);
-        min-height: 112px;
-      }
-      .textarea::placeholder { color: var(--ink-3); }
-      .textarea:focus { outline: none; box-shadow: none; }
       .element-row { display: flex; align-items: center; gap: var(--spacing-2); }
+      .selection-preview-button {
+        align-self: center;
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: var(--r-sm);
+        background: transparent;
+        cursor: zoom-in;
+      }
       .selection-preview {
         display: block;
         align-self: center;
@@ -480,10 +453,8 @@
         gap: var(--spacing-2);
         min-width: 0;
         font-weight: 600;
-        letter-spacing: -0.01em;
-        font-size: var(--font-size-2xl);
+        font-size: var(--font-size-xl);
         line-height: 1.25;
-        text-wrap: balance;
         letter-spacing: -0.02em;
       }
       .linked-label > span:last-child {
@@ -491,7 +462,7 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      html[data-theme="light"] { --paper: whitesmoke; }
+      html[data-theme="light"] { --paper: var(--color-background-surface); }
       .linked-title {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -747,12 +718,6 @@
       .btn:disabled, .btn.primary:disabled, .icon-btn:disabled, .session-item:disabled { color: var(--ink-2); background: var(--color-background-muted); box-shadow: none; opacity: 1; }
       .btn.confirm, .btn.confirm:hover:not(:disabled) { color: var(--red-ink); background: var(--red-tint); }
 
-      .card > .row { flex-wrap: wrap; gap: var(--spacing-2); }
-      .card > .row > .grow { flex: 0 1 auto; }
-      .textarea { border: 0; box-shadow: 0 0 0 1px var(--line); background: var(--field); padding: var(--spacing-3); font-size: var(--font-size-base); line-height: 1.5; }
-      .textarea:focus { outline: none; box-shadow: 0 0 0 1px var(--ink); }
-      .row.split .btn.primary { background: var(--ink); color: var(--paper); }
-      .row.split .btn.primary:hover:not(:disabled) { background: var(--ink-2); color: var(--paper); }
       .search { border: 0; box-shadow: inset 0 -1px 0 var(--line-strong); padding: var(--spacing-2) 0; font-size: var(--font-size-base); line-height: 1.5; }
       .search:focus { outline: none; box-shadow: inset 0 -2px 0 var(--color-accent); }
 

@@ -32,16 +32,12 @@ const state = {
   animateList: false,
   animateListTimer: null,
   lastView: null,
-  draft: "",
   pending: false,
   connectingId: null,
   sendFailed: null,
   copying: false,
   toast: null,
-  toastTimer: null,
-  addedTick: false,
-  tickTimer: null,
-  focusTextarea: false
+  toastTimer: null
 };
 
 const app = document.body;
@@ -137,13 +133,6 @@ function agentLabel(agent) {
   return agentOf(agent).label;
 }
 
-
-function addedTickNode() {
-  return h("span", { className: "added-tick" }, [
-    icon("check", 10),
-    h("span", { text: "Added" })
-  ]);
-}
 
 function toast(kind, text, ttl = 4500) {
   state.toast = { kind, text };
@@ -242,7 +231,6 @@ async function refreshState() {
       const response = await chrome.runtime.sendMessage({ type: "panel_get_state", tabId: tab.id });
       if (response?.ok) {
         const hadClaim = Boolean(state.claim);
-        const previousPhase = state.selection?.phase;
         const previousActivityState = state.activity?.state || null;
         state.tab = response.tab;
         state.claim = response.claim;
@@ -254,12 +242,8 @@ async function refreshState() {
           state.queueShots = {};
         }
         state.selection = response.selection;
-        if (!response.selection)
-          state.draft = "";
         if (hadClaim && !response.claim && !state.fetchingSessions)
           void fetchSessions();
-        if (previousPhase !== "locked" && response.selection?.phase === "locked")
-          state.focusTextarea = true;
         applyActivityChange(previousActivityState);
         void loadQueueShots();
       }
@@ -349,7 +333,6 @@ async function cancelSelection() {
       return;
     }
     state.selection = null;
-    state.draft = "";
     render();
   } catch (error) {
     toast("error", error?.message || String(error));
@@ -371,38 +354,6 @@ async function reselectElement() {
   } catch (error) {
     toast("error", error?.message || String(error));
   }
-}
-
-async function submitSelection(finish) {
-  if (state.pending)
-    return;
-  state.pending = true;
-  render();
-  try {
-    const response = await sendPanelMessage({
-      type: "panel_submit_annotation",
-      comment: state.draft,
-      finish
-    });
-    if (response?.ok) {
-      state.draft = "";
-      if (finish !== true)
-        state.selection = { phase: "hover", element: null, viewport: null };
-      state.addedTick = true;
-      if (state.tickTimer)
-        clearTimeout(state.tickTimer);
-      state.tickTimer = setTimeout(() => {
-        state.addedTick = false;
-        render();
-      }, 1600);
-    } else {
-      toast("error", response?.error || "Failed to add annotation");
-    }
-  } catch (error) {
-    toast("error", error?.message || String(error));
-  }
-  state.pending = false;
-  render();
 }
 
 async function sendQueue() {
@@ -641,11 +592,10 @@ function actionNode() {
   if (selection?.phase === "hover") {
     return h("div", { className: "picking" }, [
       icon("crosshair"),
-      h("div", { className: "grow", text: "Click an element on the page…" }),
-      state.addedTick ? addedTickNode() : null,
+      h("div", { className: "grow", text: "Click or drag to select" }),
       h("button", {
         className: "btn small ghost",
-        text: "Cancel",
+        text: "Done",
         attrs: { type: "button" },
         on: { click: cancelSelection }
       })
@@ -659,19 +609,20 @@ function actionNode() {
       className: `btn grow${hasQueue ? "" : " primary"}`,
       attrs: { type: "button" },
       on: { click: startAnnotation }
-    }, [icon("crosshair"), h("span", { text: hasQueue ? "Select again" : "Select" })]),
-    state.addedTick ? addedTickNode() : null
+    }, [icon("crosshair"), h("span", { text: "Annotate" })])
   ]);
 }
 
 function sendBarNode() {
   const count = state.queue.length;
+  if (!count)
+    return null;
   const label = state.pending ? "Sending…" : "Send";
   return h("div", { className: "send-bar" }, [
     h("button", {
-      className: `btn full send${count ? "" : " empty"}`,
-      attrs: { type: "button", title: count ? undefined : "Queue is empty" },
-      disabled: state.pending || !count,
+      className: "btn full send",
+      attrs: { type: "button", title: `Send ${count} ${count === 1 ? "annotation" : "annotations"}` },
+      disabled: state.pending,
       on: { click: sendQueue }
     }, [icon("send"), h("span", { text: label })])
   ]);
@@ -685,7 +636,9 @@ function selectionNode() {
     return null;
   const root = h("div", { className: "card" });
   const info = selection.element || {};
-  const path = `${info.tag || ""} ${info.selector || ""}`.trim() || "Selected element";
+  const path = info.tag === "region"
+    ? `Area · ${info.rect?.width} × ${info.rect?.height}`
+    : `${info.tag || ""} ${info.selector || ""}`.trim() || "Selected element";
   root.appendChild(h("div", { className: "element-row" }, [
     h("button", {
       className: "element-info grow",
@@ -705,48 +658,22 @@ function selectionNode() {
     }),
     h("button", {
       className: "btn small",
-      text: "Reselect",
-      attrs: { type: "button" },
+      text: "Discard",
+      attrs: { type: "button", title: "Discard the draft and pick another target" },
       disabled: state.pending,
       on: { click: reselectElement }
     })
   ]));
+  root.appendChild(h("div", { className: "hint", text: "Write your comment on the page." }));
   if (selection.previewUrl)
-    root.appendChild(h("img", {
+    root.appendChild(h("button", {
+      className: "selection-preview-button",
+      attrs: { type: "button", "aria-label": "Enlarge selection preview" },
+      on: { click: () => { state.lightbox = selection.previewUrl; render(); } }
+    }, [h("img", {
       className: "selection-preview",
-      attrs: { src: selection.previewUrl, alt: "Cropped preview of the selected element" }
-    }));
-  const agent = agentLabel(state.claim?.agent);
-  const textarea = h("textarea", {
-    className: "textarea",
-    attrs: { placeholder: "Describe the change", "aria-label": `Instruction for ${agent}` }
-  });
-  textarea.value = state.draft;
-  textarea.addEventListener("input", () => {
-    state.draft = textarea.value;
-  });
-  textarea.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      submitSelection(false);
-    }
-  });
-  root.appendChild(textarea);
-  root.appendChild(h("div", { className: "row split" }, [
-    h("button", {
-      className: "btn primary",
-      text: state.pending ? "Adding…" : "Add",
-      attrs: { type: "button" },
-      disabled: state.pending,
-      on: { click: () => submitSelection(true) }
-    }),
-    h("button", {
-      className: "btn ghost",
-      text: "Cancel",
-      attrs: { type: "button" },
-      on: { click: cancelSelection }
-    })
-  ]));
+      attrs: { src: selection.previewUrl, alt: "" }
+    })]));
   return root;
 }
 
@@ -802,7 +729,7 @@ function queueNode() {
   const listContainer = h("div", { className: `list cards${state.queueOpen ? "" : " collapsed"}` });
   state.queue.forEach((entry, index) => {
     const rawComment = typeof entry.comment === "string" ? entry.comment.trim() : "";
-    const label = `${entry.tag || ""} ${entry.selector || ""}`.trim() || "element";
+    const label = entry.tag === "region" ? "Area" : `${entry.tag || ""} ${entry.selector || ""}`.trim() || "element";
     listContainer.appendChild(h("div", { className: "queue-item" }, [
       h("span", { className: "queue-num", text: String(index + 1), attrs: { "aria-hidden": "true" } }),
       state.queueShots[entry.id] ? h("button", {
@@ -1205,19 +1132,13 @@ function render() {
       queueEdit.setSelectionRange(queueEdit.value.length, queueEdit.value.length);
     }
   }
-  if (focusIndex >= 0 && !state.focusTextarea) {
+  if (focusIndex >= 0) {
     const next = ui.querySelectorAll(FOCUSABLE)[focusIndex];
     if (next && next.tagName === activeTag && !next.disabled) {
       next.focus({ preventScroll: true });
       if (selStart !== null && next.setSelectionRange)
         next.setSelectionRange(selStart, selEnd);
     }
-  }
-  if (state.focusTextarea) {
-    state.focusTextarea = false;
-    const textarea = ui.querySelector("textarea");
-    if (textarea)
-      textarea.focus();
   }
   fitProjectChips();
 }
