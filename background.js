@@ -1419,24 +1419,9 @@ async function submitPanelAnnotation(tabId, message) {
 
 var lastActivityByTab = new Map();
 var panelVisibility = new Map();
-var ACTIVITY_BADGES = {
-  working: { text: "●", color: "#3a46a8" },
-  done: { text: "✓", color: "#1f8a4c" },
-  failed: { text: "!", color: "#e3422d" },
-  cancelled: { text: "–", color: "#8a5a07" },
-  queued: { text: "…", color: "#7c8293" }
-};
 function activityBadge(tabId, activity) {
-  if (!chrome.action?.setBadgeText)
-    return;
-  const badge = ACTIVITY_BADGES[activity?.state];
-  if (!badge) {
+  if (chrome.action?.setBadgeText)
     chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-    return;
-  }
-  chrome.action.setBadgeText({ tabId, text: badge.text }).catch(() => {});
-  if (chrome.action.setBadgeBackgroundColor)
-    chrome.action.setBadgeBackgroundColor({ tabId, color: badge.color }).catch(() => {});
   const labels = {
     working: "Agent is working",
     done: "Agent finished",
@@ -1444,8 +1429,12 @@ function activityBadge(tabId, activity) {
     cancelled: "Agent cancelled",
     queued: "Annotation queued"
   };
-  if (chrome.action.setTitle)
-    chrome.action.setTitle({ tabId, title: `Annotate — ${labels[activity.state] || activity.state}` }).catch(() => {});
+  if (chrome.action?.setTitle) {
+    const title = activity?.state
+      ? `Annotate — ${labels[activity.state] || activity.state}`
+      : "Annotate";
+    chrome.action.setTitle({ tabId, title }).catch(() => {});
+  }
 }
 function notifyActivity(tabId, claim, activity) {
   if (!chrome.notifications?.create)
