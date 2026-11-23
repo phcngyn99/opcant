@@ -346,3 +346,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   so toolbar markup updates after extension reload without a page refresh.
 - 1.7.5: While picking, panel shows a centered Done text button only (no
   "Pick on page" label/crosshair).
+- 1.7.6: Product renamed OPCANT → **Annotate**. Extension icons regenerated from
+  the pick crosshair glyph (16/32/48/128).
