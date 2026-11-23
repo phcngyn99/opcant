@@ -96,7 +96,7 @@ function annotationPrompt(annotation) {
   const page = annotation.page || {}
   const element = annotation.element || {}
   const rect = element.rect || {}
-  const isArea = element.tag === "region"
+  const isArea = element.tag === "region" || element.tag === "viewport"
   const viewport = annotation.viewport || {}
   return [
     "Browser annotation from Chrome",
@@ -110,7 +110,7 @@ function annotationPrompt(annotation) {
     typeof annotation.tabId === "number" ? `Tab ID: ${annotation.tabId}` : "Tab ID:",
     `Viewport: width=${viewport.width ?? ""} height=${viewport.height ?? ""} devicePixelRatio=${viewport.devicePixelRatio ?? ""}`,
     "",
-    isArea ? "Selected viewport area:" : "Selected element:",
+    element.tag === "viewport" ? "Full viewport:" : isArea ? "Selected viewport area:" : "Selected element:",
     ...(isArea ? [] : [
       `Selector: ${element.selector || ""}`,
       `Tag: ${element.tag || ""}`,
@@ -322,6 +322,25 @@ export default {
           if (!isTabId(body.tabId)) throw new Error("tabId is required")
           claims.delete(Number(body.tabId))
           extensionVersion = typeof body.extensionVersion === "string" ? body.extensionVersion : extensionVersion
+          return sendJson(res, 200, { ok: true }, origin)
+        }
+        if (req.method === "POST" && ["/permissions/list", "/permissions/reply"].includes(url.pathname)) {
+          if (!origin) throw httpError(403, "Extension origin required")
+          if (typeof ctx.permission?.list !== "function" || typeof ctx.permission?.reply !== "function") {
+            throw httpError(501, "This OpenCode version does not support permission replies")
+          }
+          const body = await readJson(req)
+          const claim = listClaims().find((item) => item.tabId === body.tabId)
+          if (!claim || claim.sessionId !== body.sessionId) throw httpError(403, "Chat is no longer connected")
+          const sessionID = claim.sessionId
+          const pending = await ctx.permission.list({ sessionID })
+          if (url.pathname === "/permissions/list") {
+            const requests = pending.map(({ id, action, resources, message }) => ({ id, action, resources, message }))
+            return sendJson(res, 200, { requests }, origin)
+          }
+          if (!["once", "reject"].includes(body.decision)) throw httpError(400, "Invalid permission decision")
+          if (!pending.some((request) => request.id === body.requestId)) throw httpError(404, "Permission request is no longer pending")
+          await ctx.permission.reply({ sessionID, requestID: body.requestId, decision: body.decision })
           return sendJson(res, 200, { ok: true }, origin)
         }
         if (req.method === "POST" && url.pathname === "/annotation") {

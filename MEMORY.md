@@ -248,3 +248,10 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   saves before delivering the batch.
 - Screenshot preview includes a close button, keeps keyboard focus inside the
   modal, and returns focus to its trigger when dismissed.
+
+## 2026-11-23 — permissions and full-screen capture
+
+- OpenCode permission prompts are scoped to the linked tab and chat. The panel
+  polls while visible and supports explicit Allow once and Deny replies.
+- The Full screen action queues the entire visible Chrome tab through the
+  existing annotation editor and clean screenshot path.

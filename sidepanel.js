@@ -40,6 +40,10 @@ const state = {
   toastTimer: null
 };
 
+let permissionRequests = [];
+let permissionScope = "";
+let permissionBusy = false;
+
 const app = document.body;
 
 function h(tag, props = {}, children = []) {
@@ -257,6 +261,8 @@ async function refreshState() {
           state.queueShots = {};
         }
         state.selection = response.selection;
+        if (permissionScope !== currentPermissionScope())
+          void refreshPermissions();
         if (hadClaim && !response.claim && !state.fetchingSessions)
           void fetchSessions();
         applyActivityChange(previousActivityState);
@@ -607,12 +613,74 @@ function toastNode() {
   });
 }
 
+function currentPermissionScope() {
+  return state.claim && state.tab ? `${state.tab.id}:${state.claim.sessionId}` : "";
+}
+
+async function refreshPermissions() {
+  const scope = currentPermissionScope();
+  if (!scope || permissionBusy || document.hidden)
+    return;
+  const { id: tabId } = state.tab;
+  const { sessionId } = state.claim;
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "panel_permissions", tabId, sessionId });
+    if (!response?.ok || scope !== currentPermissionScope() || permissionBusy)
+      return;
+    const requests = Array.isArray(response.requests) ? response.requests : [];
+    if (scope !== permissionScope || JSON.stringify(requests) !== JSON.stringify(permissionRequests)) {
+      permissionScope = scope;
+      permissionRequests = requests;
+      render();
+    }
+  } catch {}
+}
+
+async function replyToPermission(requestId, decision) {
+  if (permissionBusy || permissionScope !== currentPermissionScope())
+    return;
+  const { id: tabId } = state.tab;
+  const { sessionId } = state.claim;
+  permissionBusy = true;
+  render();
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "panel_permission_reply", tabId, sessionId, requestId, decision
+    });
+    if (!response?.ok)
+      throw new Error(response?.error || "Could not send permission reply.");
+    permissionRequests = permissionRequests.filter((request) => request.id !== requestId);
+  } catch (error) {
+    toast("error", error.message);
+  } finally {
+    permissionBusy = false;
+    render();
+    void refreshPermissions();
+  }
+}
+
+function permissionNode() {
+  const request = permissionScope === currentPermissionScope() ? permissionRequests[0] : null;
+  if (!request)
+    return null;
+  return h("section", { className: "card permission-card", attrs: { "aria-label": "OpenCode permission request" } }, [
+    h("div", { className: "title", text: "Permission requested" }),
+    h("div", { className: "permission-detail", text: [request.action, ...(request.resources || []), request.message].filter(Boolean).join("\n") }),
+    h("div", { className: "row" }, [
+      h("button", { className: "btn", text: "Deny", disabled: permissionBusy,
+        on: { click: () => replyToPermission(request.id, "reject") } }),
+      h("button", { className: "btn primary", text: "Allow once", disabled: permissionBusy,
+        on: { click: () => replyToPermission(request.id, "once") } })
+    ])
+  ]);
+}
+
 function actionNode() {
   const selection = state.selection;
   if (selection?.phase === "hover") {
     return h("div", { className: "picking" }, [
       icon("crosshair"),
-      h("div", { className: "grow", text: "Click or drag to select" }),
+      h("div", { className: "grow", text: "Click an element" }),
       h("button", {
         className: "btn small ghost",
         text: "Done",
@@ -656,7 +724,7 @@ function selectionNode() {
     return null;
   const root = h("div", { className: "card" });
   const info = selection.element || {};
-  const path = info.tag === "region"
+  const path = info.tag === "viewport" ? "Full screen" : info.tag === "region"
     ? `Area · ${info.rect?.width} × ${info.rect?.height}`
     : `${info.tag || ""} ${info.selector || ""}`.trim() || "Selected element";
   root.appendChild(h("div", { className: "element-row" }, [
@@ -750,7 +818,7 @@ function queueNode() {
   state.queue.forEach((entry, index) => {
     const rawComment = typeof entry.comment === "string" ? entry.comment.trim() : "";
     const rect = entry.element?.rect;
-    const label = entry.tag === "region"
+    const label = entry.tag === "viewport" ? "Full screen" : entry.tag === "region"
       ? (rect ? `Area · ${rect.width} × ${rect.height}` : "Area")
       : entry.element?.ariaLabel || entry.element?.text || entry.selector || entry.tag || "Element";
     listContainer.appendChild(h("div", { className: "queue-item" }, [
@@ -858,7 +926,11 @@ function historyItemNode(attempt) {
   const when = formatRelative(attempt?.timestamp);
   const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
   const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  let meta = `${badge.label} · ${sentCount} of ${totalCount}`;
+  let meta = badge.label;
+  if (status !== "sent")
+    meta += ` · ${sentCount} of ${totalCount}`;
+  else if (totalCount > 1)
+    meta += ` · ${totalCount} annotations`;
   if (when)
     meta += ` · ${when}`;
   let error = null;
@@ -879,27 +951,22 @@ function historyItemNode(attempt) {
       on: { click: sendQueue }
     }, [icon("send"), h("span", { text: "Retry" })]);
   }
+  const summary = historySummary(snapshots, totalCount);
   return h("div", { className: `history-item ${status}` }, [
     h("span", { className: `history-mark ${status}`, text: badge.mark, attrs: { "aria-hidden": "true" } }),
-    h("div", { className: "grow" }, [
-      h("div", { className: "history-summary", text: historySummary(snapshots, totalCount) }),
-      h("div", { className: "queue-selector", text: meta, attrs: stamp ? { title: stamp } : {} }),
-      error
+    h("div", {}, [
+      h("div", { className: "history-summary", text: summary, attrs: { title: summary } }),
+      h("div", { className: "history-meta", text: meta, attrs: { title: stamp || null } }),
+      error,
+      retry
     ]),
-    h("div", { className: "queue-item-actions" }, [
-      retry,
-      h("button", {
-        className: "icon-btn",
-        text: "×",
-        attrs: {
-          type: "button",
-          "aria-label": `Clear sent record ${attempt?.attemptId || ""}`.trim() || "Clear sent record",
-          title: "Clear"
-        },
-        disabled: state.pending,
-        on: { click: () => clearHistoryAttempt(attempt) }
-      })
-    ])
+    h("button", {
+      className: "icon-btn",
+      text: "×",
+      attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
+      disabled: state.pending,
+      on: { click: () => clearHistoryAttempt(attempt) }
+    })
   ]);
 }
 
@@ -1082,6 +1149,9 @@ function linkedChatNode() {
 function connectedNode() {
   const root = h("div", { className: "contents" });
   root.appendChild(h("div", { className: "chat-header" }, [linkedChatNode()]));
+  const permission = permissionNode();
+  if (permission)
+    root.appendChild(permission);
   const action = actionNode();
   if (action)
     root.appendChild(action);
@@ -1331,6 +1401,7 @@ async function reportVisibility() {
 }
 document.addEventListener("visibilitychange", reportVisibility);
 reportVisibility();
+setInterval(refreshPermissions, 2500);
 
 setInterval(() => {
   if (!state.claim || state.loading || state.pending || document.hidden)

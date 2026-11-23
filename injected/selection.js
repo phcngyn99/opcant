@@ -21,18 +21,17 @@
         font: var(--font-size-base)/1.4 var(--font-family-body);
       }
       .surface { position: fixed; inset: 0; pointer-events: auto; touch-action: none; }
-      .surface.dragging { cursor: crosshair; }
       .outline {
         position: fixed;
         border-radius: var(--radius-inner);
-        background: color-mix(in srgb, var(--color-background-teal) 40%, transparent);
-        box-shadow: inset 0 0 0 2px var(--color-icon-teal), 0 0 0 1px var(--color-border);
+        background: color-mix(in srgb, var(--color-background-orange) 40%, transparent);
+        box-shadow: inset 0 0 0 2px var(--color-icon-orange), 0 0 0 1px var(--color-border);
       }
       .outline.locked { background: transparent; }
       .toolbar, form {
         position: fixed;
         pointer-events: auto;
-        background: var(--color-background-surface);
+        background: color-mix(in srgb, var(--color-background-orange) 9%, var(--color-background-surface));
         box-shadow: 0 0 0 1px var(--color-border), var(--shadow-med);
         border-radius: var(--radius-container);
       }
@@ -48,7 +47,7 @@
         align-items: center;
         padding: var(--spacing-1) var(--spacing-1) var(--spacing-1) var(--spacing-3);
       }
-      .toolbar svg { flex: none; color: var(--color-icon-teal); }
+      .toolbar svg { flex: none; color: var(--color-icon-orange); }
       .toolbar button { margin-inline-start: var(--spacing-1); pointer-events: auto; }
       .shortcut {
         color: var(--color-text-secondary);
@@ -92,7 +91,7 @@
       textarea::placeholder { color: var(--color-text-secondary); }
       textarea:focus-visible {
         outline: none;
-        box-shadow: inset 0 0 0 1px var(--color-icon-teal);
+        box-shadow: inset 0 0 0 1px var(--color-icon-orange);
       }
       .actions {
         display: flex;
@@ -110,10 +109,10 @@
         cursor: pointer;
       }
       button:hover:not(:disabled) { background: var(--color-background-muted); }
-      button[type="submit"]:not(:disabled) { background: var(--color-accent); color: var(--color-on-accent); }
+      button[type="submit"]:not(:disabled) { background: color-mix(in srgb, var(--color-icon-orange) 78%, var(--color-background-surface)); color: var(--color-on-accent); }
       button[type="submit"]:hover:not(:disabled) { filter: brightness(1.12); }
       button:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
-      :focus-visible { outline: 2px solid var(--color-icon-teal); outline-offset: 2px; }
+      :focus-visible { outline: 2px solid var(--color-icon-orange); outline-offset: 2px; }
       .error { color: var(--color-text-red); margin: var(--spacing-2) 0 0; }
   `;
   ui.innerHTML = `
@@ -124,8 +123,9 @@
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
           <circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>
         </svg>
-        <span class="pick-instruction">Click an element or drag an area</span>
+        <span class="pick-instruction">Click an element</span>
         <span class="feedback" role="status"></span>
+        <button type="button" class="viewport" title="Capture the entire visible tab">Full screen</button>
         <button type="button" class="done" title="Exit annotation mode (Esc)">Done</button>
       </div>
       <form aria-label="Add annotation" hidden>
@@ -264,16 +264,6 @@
       return null;
     return element.closest("a[href], button, label, [role=button], [role=link]") || element;
   }
-  function dragRect(event) {
-    const x = Math.round(Math.max(0, Math.min(innerWidth, event.clientX)));
-    const y = Math.round(Math.max(0, Math.min(innerHeight, event.clientY)));
-    return {
-      x: Math.min(pointer.x, x),
-      y: Math.min(pointer.y, y),
-      width: Math.abs(pointer.x - x),
-      height: Math.abs(pointer.y - y)
-    };
-  }
   function onPointerDown(event) {
     if (lockedRect || !event.isPrimary || event.button !== 0)
       return;
@@ -284,33 +274,28 @@
   function onPointerMove(event) {
     if (lockedRect || !event.isPrimary)
       return;
-    instruction.textContent = "Click an element or drag an area";
+    instruction.textContent = "Click an element";
     if (pointer) {
-      const rect = dragRect(event);
-      if (Math.max(rect.width, rect.height) >= 5)
-        surface.classList.add("dragging");
-      if (surface.classList.contains("dragging"))
-        highlight(rect);
+      if (movedFromPress(event))
+        pointer.moved = true;
       return;
     }
     highlight(elementAt(event)?.getBoundingClientRect());
   }
+  function movedFromPress(event) {
+    return Math.max(Math.abs(event.clientX - pointer.x), Math.abs(event.clientY - pointer.y)) >= 5;
+  }
   function resetPointer() {
     pointer = null;
-    surface.classList.remove("dragging");
     highlight(null);
   }
   function onPointerUp(event) {
     if (pointer?.id !== event.pointerId)
       return;
-    const rect = dragRect(event);
-    const dragged = surface.classList.contains("dragging") || Math.max(rect.width, rect.height) >= 5;
+    const moved = pointer.moved || movedFromPress(event);
     resetPointer();
-    if (dragged) {
-      if (rect.width >= 5 && rect.height >= 5)
-        lock({ tag: "region", rect });
+    if (moved)
       return;
-    }
     const element = elementAt(event);
     if (element)
       lock(describeElement(element));
@@ -349,10 +334,10 @@
     toolbar.hidden = true;
     composer.hidden = false;
     const isArea = element.tag === "region";
-    const label = isArea ? "Area" : element.ariaLabel || element.text || element.selector || element.tag;
+    const label = element.tag === "viewport" ? "Full screen" : isArea ? "Area" : element.ariaLabel || element.text || element.selector || element.tag;
     const kind = element.role || element.tag;
     targetLabel.textContent = label.slice(0, 100);
-    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : kind === label ? "" : kind;
+    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : kind === label || kind === "viewport" ? "" : kind;
     target.title = element.selector || label;
     placeComposer();
     comment.focus({ preventScroll: true });
@@ -367,7 +352,7 @@
     add.disabled = true;
     composer.hidden = true;
     toolbar.hidden = false;
-    instruction.textContent = "Click an element or drag an area";
+    instruction.textContent = "Click an element";
     box.classList.remove("locked");
     resetPointer();
     doneButton.focus({ preventScroll: true });
@@ -430,7 +415,7 @@
     if (lockedRect)
       return;
     const element = pageFocusTarget();
-    instruction.textContent = element ? "Press Enter to annotate" : "Click an element or drag an area";
+    instruction.textContent = element ? "Press Enter to annotate" : "Click an element";
     highlight(element?.getBoundingClientRect());
   }
   function onKeyDown(event) {
@@ -519,6 +504,10 @@
   surface.addEventListener("contextmenu", (event) => event.preventDefault());
   ui.addEventListener("click", (event) => event.stopPropagation());
   ui.addEventListener("keydown", (event) => event.stopPropagation());
+  ui.querySelector(".viewport").addEventListener("click", () => {
+    const { width, height } = describeViewport();
+    lock({ tag: "viewport", rect: { x: 0, y: 0, width, height } });
+  });
   doneButton.addEventListener("click", exit);
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);

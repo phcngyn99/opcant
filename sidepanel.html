@@ -14,7 +14,7 @@
         --spacing-5: 1.25rem;
         --spacing-6: 1.5rem;
         --spacing-8: 2rem;
-        --paper: var(--color-background-body);
+        --paper: color-mix(in srgb, var(--color-background-orange) 9%, var(--color-background-surface));
         --surface: var(--color-background-surface);
         --field: var(--color-background-surface);
         --ink: var(--color-text-primary);
@@ -23,9 +23,9 @@
         --line: var(--color-border);
         --line-strong: var(--color-border-emphasized);
         --wash: var(--color-overlay-hover);
-        --peri: var(--color-accent);
-        --peri-tint: var(--color-accent-muted);
-        --peri-ink: var(--color-accent);
+        --peri: color-mix(in srgb, var(--color-icon-orange) 78%, var(--color-background-surface));
+        --peri-tint: color-mix(in srgb, var(--color-background-orange) 30%, var(--paper));
+        --peri-ink: var(--color-icon-orange);
         --red: var(--color-error);
         --red-tint: var(--color-error-muted);
         --red-ink: var(--color-text-red);
@@ -48,7 +48,7 @@
       html { scrollbar-width: thin; scrollbar-color: var(--color-border-emphasized) transparent; }
       ::selection { background: var(--peri); color: var(--on-peri); }
       body {
-        caret-color: var(--color-accent);
+        caret-color: var(--peri-ink);
         margin: 0;
         font: var(--font-size-base)/1.4286 var(--sans);
         color: var(--ink);
@@ -104,12 +104,12 @@
       }
       .btn:disabled { color: var(--ink-2); cursor: default; }
       .btn.primary {
-        background: var(--ink); color: var(--paper); box-shadow: none;
+        background: var(--peri); color: var(--on-peri); box-shadow: none;
       }
       .btn.primary:hover:not(:disabled) {
-        background: var(--ink-2); color: var(--paper); box-shadow: none;
+        background: var(--peri-ink); color: var(--on-peri); box-shadow: none;
       }
-      .btn.primary:active:not(:disabled) { background: var(--ink-2); color: var(--paper); }
+      .btn.primary:active:not(:disabled) { background: var(--peri-ink); color: var(--on-peri); }
       .btn.primary:disabled { color: var(--ink-2); background: var(--color-background-muted); box-shadow: none; }
       .btn.small {
         min-height: 34px; padding: var(--spacing-1) var(--spacing-2);
@@ -198,6 +198,9 @@
         background: var(--surface);
         padding: var(--spacing-4); gap: var(--spacing-4); box-shadow: inset 0 0 0 1px var(--line);
       }
+
+      .permission-card { background: var(--peri-tint); }
+      .permission-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
 
       .picking {
         display: flex;
@@ -302,7 +305,7 @@
         cursor: zoom-in;
         border-radius: var(--r-sm);
       }
-      .queue-shot-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+      .queue-shot-btn:focus-visible { outline: 2px solid var(--peri-ink); outline-offset: 1px; }
       .lightbox {
         position: fixed;
         inset: 0;
@@ -350,7 +353,7 @@
       .queue-comment.empty { color: var(--ink-3); font-style: italic; font-weight: 400; }
       .queue-comment[role="button"] { cursor: text; border-radius: var(--r-sm); }
       .queue-comment[role="button"]:hover { background: var(--wash); }
-      .queue-comment[role="button"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+      .queue-comment[role="button"]:focus-visible { outline: 2px solid var(--peri-ink); outline-offset: 1px; }
       .queue-edit {
         width: 100%;
         min-height: 0;
@@ -358,7 +361,7 @@
         padding: 0;
         border: 0;
         border-radius: var(--r-sm);
-        box-shadow: 0 0 0 1px var(--color-accent);
+        box-shadow: 0 0 0 1px var(--peri-ink);
         background: var(--field);
         color: var(--ink);
         font: 500 var(--font-size-base)/1.5 var(--sans);
@@ -395,31 +398,36 @@
       .send-failure-text { line-height: 1.45; word-break: break-word; }
 
       .history-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-3);
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr) 28px;
+        align-items: start;
+        gap: var(--spacing-2);
         border-radius: var(--r-lg);
-        background: transparent; padding: var(--spacing-2) 0; box-shadow: none;
+        padding: var(--spacing-2);
+        background: var(--surface);
+        box-shadow: inset 0 0 0 1px var(--line);
       }
-      .history-item.failed { box-shadow: none; }
       .history-summary {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        color: var(--ink-2);
-        font-weight: 550;
+        color: var(--ink);
+        font-weight: 600;
+        line-height: 24px;
       }
+      .history-meta {
+        color: var(--ink-2);
+        font: var(--font-size-sm)/1.4 var(--sans);
+      }
+      .history-item > .icon-btn { width: 28px; height: 24px; }
+      .history-item .btn { margin-top: var(--spacing-2); }
       .history-mark {
-        flex: none;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 22px;
-        height: 22px;
-        margin-top: 0;
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
         border-radius: var(--r-sm);
         font: 600 var(--font-size-sm)/1 var(--sans);
-        font-family: var(--sans);
       }
       .history-mark.sent { background: var(--green-tint); color: var(--green-ink); }
       .history-mark.partial { background: var(--amber-tint);
@@ -471,7 +479,6 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      html[data-theme="light"] { --paper: var(--color-background-surface); }
       .linked-title {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -732,9 +739,7 @@
 
       .count { background: var(--color-background-muted); color: var(--ink-2); }
 
-      .history-item .queue-selector { font-family: var(--sans); }
-
-      .send-bar .send { width: 100%; background: var(--ink); color: var(--paper); box-shadow: none; }
+      .send-bar .send { width: 100%; background: var(--peri); color: var(--on-peri); box-shadow: none; }
       .send-bar .send:disabled { background: var(--color-background-muted); color: var(--ink-2); box-shadow: none; }
       .send-bar .send:hover:not(:disabled) { filter: brightness(1.04); }
 

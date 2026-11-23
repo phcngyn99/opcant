@@ -1365,6 +1365,8 @@ async function captureSelection(tabId, session) {
   const current = await chrome.tabs.get(tabId);
   if (!current.active || current.url !== tab.url || selectionSessions.get(tabId) !== session)
     throw new Error("The page changed during capture. Select the target again.");
+  if (session.element.tag === "viewport")
+    return shot;
   const padding = session.element.tag === "region" ? 0 : 12;
   return await cropScreenshot(tabId, shot, session.element.rect, session.viewport, padding) || shot;
 }
@@ -1968,6 +1970,8 @@ var MESSAGE_TYPE = {
   CLEAR_HISTORY: "clear_history",
   QUEUE_SHOTS: "queue_shots",
   UPDATE_QUEUE: "update_queue",
+  PANEL_PERMISSIONS: "panel_permissions",
+  PANEL_PERMISSION_REPLY: "panel_permission_reply",
   PANEL_START: "panel_start_annotation",
   PANEL_CANCEL: "panel_cancel_selection",
   PANEL_SUBMIT: "panel_submit_annotation",
@@ -2137,6 +2141,22 @@ async function fetchClaimActivity(claim) {
 }
 
 async function runMessageAction(message, tab, sender) {
+  if (message.type === "panel_permissions" || message.type === "panel_permission_reply") {
+    if (sender.url !== chrome.runtime.getURL("sidepanel.html"))
+      throw new Error("Open the side panel to review permissions.");
+    const claim = claimedTabs.get(tab?.id);
+    if (!claim || claim.sessionId !== message.sessionId)
+      throw new Error("Chat is no longer connected.");
+    const scope = { tabId: tab.id, sessionId: claim.sessionId };
+    if (message.type === "panel_permission_reply")
+      return await postJson(claim.baseUrl, "/permissions/reply", {
+        ...scope, requestId: message.requestId, decision: message.decision
+      });
+    const result = await fetchJson(`${claim.baseUrl}/permissions/list`, {
+      method: "POST", body: scope, timeoutMs: 1000, throwOnHttp: false
+    });
+    return { ok: true, requests: result.payload?.requests || [] };
+  }
   if (message.type === "update_queue") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");

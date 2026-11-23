@@ -131,6 +131,8 @@
       fakeSessions.sessions = fakeSessions.sessions.filter((s) => s.id !== message?.sessionId);
       return { ok: true };
     },
+    panel_permissions: () => ({ ok: true, requests: [] }),
+    panel_permission_reply: () => ({ ok: true }),
     panel_start_annotation: () => {
       fakeState.selection = { phase: "hover" };
       return { ok: true };

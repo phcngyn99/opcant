@@ -28,8 +28,9 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
 ## Annotate a page
 
 1. Open the side panel and pick an OpenCode chat.
-2. Choose **Annotate**. Click an element, drag a rectangle, or press **Tab**
-   to focus a page control and **Enter** to select it.
+2. Choose **Annotate**. Click an element or press **Tab**
+   to focus a page control and **Enter** to select it. Choose **Full screen**
+   to capture the entire visible tab.
 3. Write beside the selection. **Add** or **Enter** saves to the queue and
    keeps annotation mode active. **Shift+Enter** inserts a newline.
 4. Choose **Done** to leave annotation mode. **Esc** discards the current draft
@@ -38,6 +39,9 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
    Click a thumbnail to enlarge it. **Esc** closes the preview and returns focus.
    Click a comment to edit it. Autosave keeps the editor open during typing. Edits save after 700 ms, on blur, or on
    **Cmd+Enter** or **Ctrl+Enter**. **Esc** discards an edit.
+
+OpenCode permission requests for the connected chat appear in the side panel.
+Choose **Allow once** or **Deny**. Restart OpenCode after updating the plugin.
 
 Send waits for pending queue edits to save. Failed sends keep unsent comments and screenshots for retry. The queue menu
 offers **Copy all** and **Clear queue**. Use the theme button to switch

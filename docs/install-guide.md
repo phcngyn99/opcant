@@ -48,7 +48,8 @@ after changing browser code.
    extension icon or press **Alt+Shift+A**.
 2. Pick a chat. **Annotate** starts selection mode and may ask for site
    access. Chrome needs screenshot access to capture the page.
-3. Click an element or drag a rectangle. To select by keyboard, **Tab** to
+3. Click an element or choose **Full screen** for the entire
+   visible tab. To select by keyboard, **Tab** to
    a page control and press **Enter**.
 4. Write beside the selection. **Add** or **Enter** queues the comment.
    **Shift+Enter** inserts a newline. **Esc** discards the draft.
@@ -67,6 +68,9 @@ Menus and controls:
 - The theme button switches between light and dark in the panel and on the page.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
   at `chrome://extensions/shortcuts`.
+
+When OpenCode asks for permission in the connected chat, review the action and
+resources in the side panel. Choose **Allow once** or **Deny**.
 
 ## 4. Verify delivery
 
