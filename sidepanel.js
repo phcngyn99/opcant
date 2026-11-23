@@ -1274,7 +1274,6 @@ async function reloadPage() {
   }
   try {
     await chrome.tabs.reload(tabId, { bypassCache: true });
-    toast("success", "Reloaded");
   } catch (error) {
     toast("error", error instanceof Error ? error.message : "Reload failed");
   }
