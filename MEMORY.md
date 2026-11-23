@@ -352,3 +352,4 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.7.8: Icons are black filled circle + white pick crosshair (16/32/48/128).
 - 1.7.9: Remove black circle background. Icons are transparent with dark
   crosshair only (readable without a filled badge).
+- 1.7.10: Transparent icons with white crosshair only (user preference).
