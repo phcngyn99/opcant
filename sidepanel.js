@@ -1213,7 +1213,7 @@ async function reloadPage() {
 }
 
 function syncActivityTitle() {
-  const base = "OpenCode Annotation";
+  const base = "OPCANT";
   const stateName = state.claim ? state.activity?.state : null;
   const suffix = stateName === "working"
     ? " · working"

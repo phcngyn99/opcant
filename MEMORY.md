@@ -318,3 +318,9 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   Extension context invalidated. Orphan scripts after reload no longer spam the
   page console once this version is the one still running; older injects on an
   unreloaded tab can only die after a hard page refresh.
+
+## 2026-11-23 — product name OPCANT
+
+- User-facing product name is **OPCANT** (manifest name/short_name, panel
+  title, document title, install/privacy docs, README). Version 1.6.7.
+- Historical MEMORY entries that mention "Codex Annotate" stay as past notes.
