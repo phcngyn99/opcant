@@ -679,12 +679,10 @@ function actionNode() {
   const selection = state.selection;
   if (selection?.phase === "hover") {
     return h("div", { className: "picking capture-action" }, [
-      icon("crosshair"),
-      h("div", { className: "grow", text: "Pick on page" }),
       h("button", {
-        className: "btn small ghost",
+        className: "btn picking-done",
         text: "Done",
-        attrs: { type: "button" },
+        attrs: { type: "button", "aria-label": "Done picking", title: "Done" },
         on: { click: cancelSelection }
       })
     ]);
