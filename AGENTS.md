@@ -102,7 +102,10 @@ Add a type to `MESSAGE_TYPE` in `background.js` or it is silently ignored.
 2. Change code, run the checks above
 3. Update `README.md` when behaviour changes
 4. Append anything worth remembering to `MEMORY.md`
-5. PR into `develop`; promote `develop` → `main`
+5. Bump `manifest.json` `version` + `version_name` before merge/finish
+   (semver: patch UI/fix, minor feature, major break). Chrome needs a new
+   version string to show a reload as a real update.
+6. PR into `develop`; promote `develop` → `main`
 
 ## When adding a feature
 

@@ -285,3 +285,9 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   a pulsing orange energy glow. Locked keeps blackout without the pulse.
 - Composer/panel target labels show the tag only (`h1`), not aria/text/selector.
   Copy still uses the CSS selector when available.
+
+## 2026-11-23 — always bump version
+
+- Every shippable panel/selection change must bump `manifest.json` `version`
+  and `version_name` before merge. Chrome treats same version as no update.
+- 1.6.1 → 1.6.2 covers header/sent/emoji + hover energy + tag labels.
