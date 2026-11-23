@@ -406,3 +406,12 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - One-shot cleanup: `/tmp/opcant-cleanup-done.sh` removes finished linked
   worktrees and merged local feature branches. Run by hand from any cwd.
 
+## 2026-11-23 — live-test loop edits the fixture, not the repo
+
+- Annotations on the "Annotation live test" page target
+  `/private/tmp/opcant-live/model.cjs` (serves the fixture site + fake model on
+  4198). Varying item info there means editing that file: keep `units[]`,
+  `data-unit` and the detail text in sync or totals desync.
+- Restart the server after editing (`node model.cjs` from that cwd); the page
+  HTML is in memory, not read per request.
+
