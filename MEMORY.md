@@ -334,3 +334,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.6.9: queue × always visible, vertically centered with shot/content; no
   row hover wash; dismiss buttons have transparent background and only the
   × glyph turns red on hover (queue + sent).
+- 1.7.0: Queue and Sent always expanded (no collapse chevron). Sent collapsed
+  row shows the prompt with ellipsis instead of "1 annotation".

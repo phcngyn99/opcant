@@ -2,8 +2,6 @@ const state = {
   loading: true,
   theme: "dark",
   queueMenu: false,
-  queueOpen: true,
-  historyOpen: true,
   queueShots: {},
   editingQueueId: null,
   editHeight: 0,
@@ -766,7 +764,6 @@ function queueNode() {
     return null;
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
-    sectionToggleNode("queue", state.queueOpen),
     h("div", { className: "title grow" }, [
       h("span", { text: "Queue" }),
       h("span", { className: "count", text: String(state.queue.length) })
@@ -805,7 +802,7 @@ function queueNode() {
       }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent" : `Copy ${state.queue.length} unsent` })])
     ]));
   }
-  const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}` });
+  const listContainer = h("div", { className: "list queue-review" });
   state.queue.forEach((entry, index) => listContainer.appendChild(queueItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;
@@ -951,7 +948,15 @@ function historyCountLabel(count) {
 }
 
 function historySummary(snapshots, totalCount) {
-  return historyCountLabel(snapshots.length || totalCount);
+  const list = Array.isArray(snapshots) ? snapshots : [];
+  const count = list.length || Number(totalCount) || 0;
+  const first = list.find((entry) => typeof entry?.comment === "string" && entry.comment.trim());
+  if (!first)
+    return historyCountLabel(count);
+  const text = first.comment.trim();
+  if (count > 1)
+    return `${text} (+${count - 1} more)`;
+  return text;
 }
 
 function entryPromptText(entry) {
@@ -1111,7 +1116,6 @@ function historyNode() {
     return null;
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
-    sectionToggleNode("sent", state.historyOpen),
     h("div", { className: "title grow" }, [
       h("span", { text: "Sent" }),
       h("span", { className: "count quiet", text: String(state.history.length) })
@@ -1123,7 +1127,7 @@ function historyNode() {
       on: { click: clearHistory }
     })
   ]));
-  const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}` });
+  const listContainer = h("div", { className: "list cards" });
   const working = state.activity?.state === "working"
     ? state.history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const attempt of state.history)
@@ -1561,45 +1565,6 @@ async function readTheme() {
   }
 }
 
-async function readSectionPrefs() {
-  try {
-    const stored = await chrome.storage?.local?.get?.("sectionsOpen");
-    const open = stored?.sectionsOpen || {};
-    state.queueOpen = open.queue !== false;
-    state.historyOpen = open.sent !== false;
-  } catch {}
-}
-
-async function writeSectionPrefs() {
-  try {
-    await chrome.storage?.local?.set?.({
-      sectionsOpen: { queue: state.queueOpen, sent: state.historyOpen }
-    });
-  } catch {}
-}
-
-function toggleSection(section) {
-  if (section === "queue")
-    state.queueOpen = !state.queueOpen;
-  else
-    state.historyOpen = !state.historyOpen;
-  void writeSectionPrefs();
-  render();
-}
-
-function sectionToggleNode(section, open) {
-  return h("button", {
-    className: `icon-btn section-toggle${open ? "" : " closed"}`,
-    attrs: {
-      type: "button",
-      "aria-expanded": String(open),
-      "aria-label": open ? "Collapse" : "Expand",
-      title: open ? "Collapse" : "Expand"
-    },
-    on: { click: () => toggleSection(section) }
-  }, [icon("chevron")]);
-}
-
 function themeButtonNode() {
   const next = THEME_ORDER[(THEME_ORDER.indexOf(state.theme) + 1) % THEME_ORDER.length];
   return h("button", {
@@ -1624,7 +1589,6 @@ function cycleTheme() {
 
 (async () => {
   applyTheme(await readTheme());
-  await readSectionPrefs();
   await refreshState();
   fetchSessions();
 })();
