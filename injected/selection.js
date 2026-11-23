@@ -296,29 +296,29 @@
       }
       .add-mode-pill {
         position: absolute;
-        top: -11px;
+        top: -9px;
         left: 0;
         transform: none;
         z-index: 1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 1.25rem;
+        width: 1.05rem;
         min-width: 0;
-        max-width: 1.25rem;
+        max-width: 1.05rem;
         box-sizing: border-box;
         padding: 0 1px;
-        height: 10px;
+        height: 9px;
         border-radius: 999px;
         background: var(--color-on-accent);
         color: var(--color-icon-orange);
-        font-size: 6px;
+        font-size: 5px;
         font-weight: var(--font-weight-semibold, 600);
         letter-spacing: 0.02em;
         line-height: 1;
         text-transform: uppercase;
         white-space: nowrap;
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 55%, transparent);
+        box-shadow: 0 0 0 1px var(--color-icon-orange);
         pointer-events: none;
       }
       .add-split.is-disabled .add-mode-pill {
