@@ -296,35 +296,32 @@
       }
       .add-mode-pill {
         position: absolute;
-        top: -9px;
+        top: -7px;
         left: 0;
-        transform: none;
         z-index: 1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 0.875rem;
+        width: 8px;
         min-width: 0;
-        max-width: 0.875rem;
+        max-width: 8px;
         box-sizing: border-box;
-        padding: 0 1px;
-        height: 9px;
-        border-radius: 999px;
-        background: var(--color-on-accent);
-        color: var(--color-icon-orange);
-        font-size: 4px;
+        height: 7px;
+        overflow: hidden;
+        background: transparent;
+        color: var(--color-on-accent);
+        font-size: 0;
         font-weight: var(--font-weight-semibold, 600);
-        letter-spacing: 0.02em;
         line-height: 1;
-        text-transform: uppercase;
-        white-space: nowrap;
-        box-shadow: 0 0 0 1px var(--color-icon-orange);
         pointer-events: none;
       }
+      .add-mode-pill::before {
+        content: "M";
+        font-size: 6px;
+      }
+      .add-mode-pill[data-mode="sub"]::before { content: "S"; }
       .add-split.is-disabled .add-mode-pill {
-        background: var(--color-background-muted);
         color: var(--color-text-secondary);
-        box-shadow: 0 0 0 1px var(--color-border);
       }
       .add-mode-toggle {
         display: inline-flex;
