@@ -348,3 +348,4 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   "Pick on page" label/crosshair).
 - 1.7.6: Product renamed OPCANT → **Annotate**. Extension icons regenerated from
   the pick crosshair glyph (16/32/48/128).
+- 1.7.7: Drop success toast "Reloaded" after header reload button.
