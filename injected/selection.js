@@ -225,20 +225,21 @@
       .add-split button[type="submit"] {
         position: relative;
         border-radius: var(--radius-element) 0 0 var(--radius-element);
-        min-width: 4.25rem;
-        width: 4.25rem;
+        min-width: 3.75rem;
+        max-width: 5rem;
+        width: auto;
         justify-content: center;
-        padding: var(--spacing-1) var(--spacing-3) var(--spacing-1) var(--spacing-2);
+        align-items: center;
+        padding: 16px 12px 6px 12px;
         background: transparent;
         color: inherit;
         gap: 0;
         box-sizing: border-box;
       }
       .add-label {
-        position: relative;
         display: inline-block;
         line-height: 1;
-        padding-inline-end: 0;
+        padding: 0;
       }
       .add-split:not(.is-disabled) button[type="submit"]:hover:not(:disabled) {
         background: color-mix(in srgb, var(--color-icon-orange) 88%, var(--color-background-surface));
@@ -250,22 +251,25 @@
       }
       .add-mode-pill {
         position: absolute;
-        top: -7px;
-        right: -10px;
+        top: 2px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
         z-index: 1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 0;
+        min-width: 1.7rem;
         max-width: 2.4rem;
-        padding: 1px 4px;
+        padding: 0 5px;
+        height: 11px;
         border-radius: 999px;
         background: var(--color-on-accent);
         color: var(--color-icon-orange);
         font-size: 8px;
         font-weight: var(--font-weight-semibold, 600);
-        letter-spacing: 0.04em;
-        line-height: 1.15;
+        letter-spacing: 0.03em;
+        line-height: 1;
         text-transform: uppercase;
         white-space: nowrap;
         box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 55%, transparent);
@@ -276,7 +280,6 @@
         color: var(--color-text-secondary);
         box-shadow: 0 0 0 1px var(--color-border);
       }
-      .add-mode-pill[data-mode="main"] { display: none; }
       .add-mode-toggle {
         display: inline-flex;
         align-items: center;
@@ -368,7 +371,8 @@
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
           <div class="add-split is-disabled" data-mode="main">
             <button type="submit" title="Add annotation (Enter)" disabled>
-              <span class="add-label">Add<span class="add-mode-pill" data-role="mode-pill" data-mode="main">Main</span></span>
+              <span class="add-label">Add</span>
+              <span class="add-mode-pill" data-role="mode-pill" data-mode="main">Main</span>
             </button>
             <button type="button" class="add-mode-toggle" aria-label="Choose annotation target" aria-haspopup="menu" aria-expanded="false" title="Choose target" disabled>
               ${glyph("m6 9 6 6 6-6")}
