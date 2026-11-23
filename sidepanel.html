@@ -79,20 +79,15 @@
         box-shadow: none;
         margin: calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)) 0; padding: var(--spacing-4);
       }
-      .send-clearance {
-        flex: none;
-        height: calc(56px + var(--spacing-6));
-        pointer-events: none;
-      }
       .send-bar {
-        position: sticky;
-        bottom: 0;
+        flex: none;
         z-index: 10;
         display: flex;
-        margin: 0 calc(-1 * var(--spacing-4)) 0;
+        margin-top: auto;
+        margin-inline: calc(-1 * var(--spacing-4));
+        margin-bottom: calc(-1 * var(--spacing-4));
         padding: var(--spacing-4);
-        background: color-mix(in srgb, var(--paper) 94%, transparent);
-        backdrop-filter: blur(8px);
+        background: var(--paper);
         box-shadow: 0 -1px var(--line);
       }
       .send-bar .btn { padding: var(--spacing-3) var(--spacing-4); font-size: var(--font-size-base); }
