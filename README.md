@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.8.0**.
+Current extension version: **1.8.12**.
 
 ## Install
 
@@ -45,18 +45,22 @@ The extension cannot start OpenCode itself.
 
 1. Open the side panel and **click a chat row** to connect.
 2. **Pick** — page toolbar: Pick / Full screen / Free form / **Done**.
-3. Select element, area, or full screen. Write a note. **Add** queues it. Use the
-   Add dropdown target: **Main** (default, connected chat), **Fork** (new full
-   chat at Send), or **Sub** (child of main at Send).
-4. Review **To do** (always shown; mode badge on each row). Edit comments inline.
-   **Send** at the bottom creates one shared fork and one shared subagent for
-   that batch when needed, then delivers.
-5. **In progress** stays visible. Collapsed row shows the prompt with ellipsis; expand
-   for image + full prompt.
+3. Select element, area, or full screen. Composer shows a short tag (or
+   Full screen / Area size). Full CSS selector is on the target **tooltip**;
+   in the panel, click the element chip to **copy** it.
+4. Write a note (optional before choosing mode). Chevron next to **Add** sets
+   target **Main** (default) or **Sub**. Mode works with an empty note; **Add**
+   stays disabled until the note has text. Badge sits on the second *d* of Add.
+5. Review **To do** (always shown; Main/Sub badge on each row). Edit comments
+   inline. **Send** (text only, bottom bar) creates a shared subagent when any
+   row is Sub, then delivers.
+6. **In progress** stays visible. Collapsed row shows the prompt with ellipsis;
+   expand for image + full prompt.
 
-While picking, the panel shows a centered **Done** button (not “Pick on page”).
-To do and In progress have chevrons, plain counts, and **Clear**. Failed sends keep
-unsent items for retry. Dark theme is default.
+While picking, the panel shows a centered **Done** button. Composer and mode
+menu clamp to the viewport on small screens. To do and In progress have
+chevrons, plain counts, and **Clear**. Failed sends keep unsent items for
+retry. Dark theme is default.
 
 ## Develop
 
