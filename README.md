@@ -43,8 +43,9 @@ See the [privacy policy](docs/privacy.html) for permissions and storage.
    Click a comment to edit it. Autosave keeps the editor open during typing. Edits save after 700 ms, on blur, or on
    **Cmd+Enter** or **Ctrl+Enter**. **Esc** discards an edit.
 
-Expand a **Sent** row to see the comment and target details. Recent screenshots
-can be opened while the panel stays open.
+Click a **Sent** row to expand or collapse its comment and target details.
+Recent screenshots can be opened while the panel stays open. While the chat is
+working, the newest sent row shows a spinner.
 
 OpenCode permission requests for the connected chat appear in the side panel.
 Choose **Allow once** or **Deny**. Restart OpenCode after updating the plugin.

@@ -69,7 +69,7 @@ Menus and controls:
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
 - **Clear queue** is in the queue menu.
-- Click a **Sent** row to expand its details. Recent screenshots are available
+- Click a **Sent** row to expand or collapse its details. Recent screenshots are available
   while the panel stays open. **×** clears the extension’s send record.
 - Dark is the default. The theme button switches the panel and page controls
   between light and dark.

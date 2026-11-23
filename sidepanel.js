@@ -722,8 +722,9 @@ function selectionNode() {
     return null;
   const root = h("div", { className: "card" });
   const info = selection.element || {};
+  const content = info.ariaLabel || info.text;
   const label = info.tag === "viewport" ? "Full screen" : info.tag === "region"
-    ? "Area" : info.ariaLabel || info.text || info.tag || "Element";
+    ? "Area" : [info.tag, content].filter(Boolean).join(" · ") || "Element";
   const path = info.selector || label;
   root.appendChild(h("div", { className: "element-row" }, [
     h("button", {
@@ -735,7 +736,6 @@ function selectionNode() {
         click: async () => {
           try {
             await copyTextToClipboard(path);
-            toast("success", "Path copied");
           } catch (error) {
             toast("error", error?.message ? `Copy failed: ${error.message}` : "Copy failed");
           }
@@ -926,7 +926,7 @@ function sentDetailNode(entry) {
   ]);
 }
 
-function historyItemNode(attempt) {
+function historyItemNode(attempt, working) {
   const status = historyStatus(attempt);
   const badge = HISTORY_BADGES[status];
   const sentCount = Number(attempt?.sentCount) || 0;
@@ -934,7 +934,7 @@ function historyItemNode(attempt) {
   const when = formatRelative(attempt?.timestamp);
   const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
   const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  let meta = badge.label;
+  let meta = working ? "Working" : badge.label;
   if (status !== "sent")
     meta += ` · ${sentCount} of ${totalCount}`;
   else if (totalCount > 1)
@@ -962,14 +962,24 @@ function historyItemNode(attempt) {
   const summary = historySummary(snapshots, totalCount);
   const expandable = status === "sent" && snapshots.length > 0;
   const expanded = expandable && state.openAttemptId === attempt.attemptId;
-  return h("div", { className: `history-item ${status}` }, [
-    h("div", { className: `history-mark ${status}`, attrs: { "aria-hidden": "true" } }, [status === "sent" ? icon("check") : badge.mark]),
+  const toggle = () => {
+    state.openAttemptId = expanded ? null : attempt.attemptId;
+    render();
+  };
+  return h("div", {
+    className: `history-item ${status}${expandable ? " expandable" : ""}`,
+    on: expandable ? { click: (event) => { if (!event.target.closest("button, a, .sent-details")) toggle(); } } : undefined
+  }, [
+    h("div", { className: `history-mark ${working ? "working" : status}`, attrs: { "aria-hidden": "true" } }, [
+      working ? h("span", { className: "spinner" }, [icon("spinner")]) : status === "sent" ? icon("check") : badge.mark
+    ]),
     h("div", { className: "history-content" }, [
       expandable ? h("button", {
         className: "history-summary history-toggle",
         attrs: { type: "button", title: summary, "aria-expanded": String(expanded) },
-        on: { click: () => { state.openAttemptId = expanded ? null : attempt.attemptId; render(); } }
-      }, [h("span", { text: summary }), icon("chevron")])
+        text: summary,
+        on: { click: toggle }
+      })
         : h("div", { className: "history-summary", text: summary, attrs: { title: summary } }),
       h("div", { className: "history-meta", text: meta, attrs: { title: stamp || null } }),
       error,
@@ -1006,8 +1016,10 @@ function historyNode() {
     })
   ]));
   const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}` });
+  const working = state.activity?.state === "working"
+    ? state.history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const attempt of state.history)
-    listContainer.appendChild(historyItemNode(attempt));
+    listContainer.appendChild(historyItemNode(attempt, attempt === working));
   root.appendChild(listContainer);
   return root;
 }
@@ -1044,6 +1056,10 @@ function activityStale(activity) {
   return Number.isFinite(since) && Date.now() - since > 600000;
 }
 
+const WORKING_ICONS = ["crosshair", "clock", "send", "plug", "dot"];
+let workingIcon = WORKING_ICONS[0];
+let workingIconStep = -1;
+
 const ACTIVITY_ICONS = { done: "check", failed: "alert", cancelled: "dash", queued: "clock" };
 
 function activityNode() {
@@ -1062,7 +1078,7 @@ function activityNode() {
   if (state.activityFresh)
     attrs["data-fresh"] = "true";
   const glyph = activity.state === "working"
-    ? h("span", { className: "spinner", attrs: { "aria-hidden": "true" } }, [icon("spinner", 13)])
+    ? h("span", { className: "status-glyph working-glyph", attrs: { "aria-hidden": "true" } }, [icon(workingIcon, 13)])
     : h("span", { className: "status-glyph", attrs: { "aria-hidden": "true" } }, [icon(ACTIVITY_ICONS[activity.state] || "dot", 13)]);
   return h("span", { className: "status", attrs }, [
     glyph,
@@ -1128,6 +1144,14 @@ function syncActivityTitle() {
 }
 
 function updateActivityClock() {
+  const glyph = document.querySelector(".working-glyph");
+  const step = Math.floor(Date.now() / 1000);
+  if (glyph && step !== workingIconStep && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const choices = WORKING_ICONS.filter(name => name !== workingIcon);
+    workingIcon = choices[Math.floor(Math.random() * choices.length)];
+    workingIconStep = step;
+    glyph.replaceChildren(icon(workingIcon, 13));
+  }
   const time = document.querySelector(".status-time");
   if (!time)
     return;
