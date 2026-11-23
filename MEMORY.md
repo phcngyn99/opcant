@@ -349,3 +349,4 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.7.6: Product renamed OPCANT → **Annotate**. Extension icons regenerated from
   the pick crosshair glyph (16/32/48/128).
 - 1.7.7: Drop success toast "Reloaded" after header reload button.
+- 1.7.8: Icons are black filled circle + white pick crosshair (16/32/48/128).
