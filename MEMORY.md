@@ -389,3 +389,20 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - Root cause of lost sub activity: `/claim` heartbeat dropped `trackedSessionIds`.
   Heartbeat now preserves/merges tracked ids; extension sends them on claim.
 - Activity chip prefixes `Sub ·` when the live session is not the main claim.
+
+## 2026-11-23 — Add badge / Send / mode empty / responsive (1.8.9–1.8.12)
+
+- 1.8.9–1.8.11: Add max-width fixed 3.5rem; mode pill always shows Main/Sub;
+  badge anchored on second *d* of Add (no text overlap).
+- 1.8.10: Send button is plain text (no plane SVG).
+- 1.8.12: Mode chevron works with empty note; only Add waits for note text.
+  Composer/target/toolbar/menu responsive clamps + menu flip in viewport.
+- Docs (README, install guide, AGENTS) drop Fork from user-facing copy; state
+  current path/selector display rules.
+
+## 2026-11-23 — v1.8.12 docs sync + worktree cleanup script
+
+- Documentation aligned to 1.8.12.
+- One-shot cleanup: `/tmp/opcant-cleanup-done.sh` removes finished linked
+  worktrees and merged local feature branches. Run by hand from any cwd.
+

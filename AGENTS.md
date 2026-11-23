@@ -60,16 +60,25 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
 - Picker: click a session row to connect (`connect_tab_to_session`). That is
   how the extension opens/links a chat. Sort running chats first. Do not gray
   rows out.
-- Add target modes: Main (default), Fork, Subagent. Stored on queue as
-  `targetMode`. Create fork/sub at Send only (`/session/ensure-target`). One
-  shared target per mode per Send. Never fall back fork/sub posts to Main.
-- Queue and Sent always render (empty copy when empty). Section chevrons stay.
-  Counts have no badge background. Both sections use a **Clear** text button.
+- Add target modes: **Main** (default) and **Sub** only. Stored on queue as
+  `targetMode`. Create sub at Send only (`/session/ensure-target`). One shared
+  target per mode per Send. Never fall back Sub posts to Main.
+- Mode chevron is enabled as soon as a target is locked (empty note OK). **Add**
+  requires non-empty note. Mode badge anchors on the second *d* of Add; Add
+  width is fixed at 3.5rem.
+- Composer title = short tag / Full screen / Area. Full selector is `title`
+  tooltip; panel element chip copies selector on click.
+- **To do** and **In progress** always render (empty copy when empty). Section
+  chevrons stay. Counts have no badge background. Both use a **Clear** text
+  button. Rows show Main/Sub mode badge.
 - While picking, panel shows centered **Done** only (no “Pick on page”).
-- `Clear queue` / `Clear` sent refresh state after draining. `Copy unsent`
-  remains available after failed delivery. Send stays visible while connected.
-- Sent collapsed row shows prompt + ellipsis; expand shows image + full prompt.
+- `Clear` to-do / in-progress refresh state after draining. `Copy unsent`
+  remains available after failed delivery. Send stays visible while connected
+  (text label only, no plane icon).
+- In progress collapsed row shows prompt + ellipsis; expand shows image + full
+  prompt.
 - Header stays one line at 340px. No toolbar action badge overlays on the logo.
+- Composer, toolbar, and mode menu clamp to the viewport (narrow/short screens).
 
 ## Background messages
 

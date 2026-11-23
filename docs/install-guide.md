@@ -56,24 +56,26 @@ after changing browser code.
    rectangle to move it. To pick an element with the keyboard, **Tab** to a
    page control and press **Enter**.
 4. Write in the on-page note box. **Full screen** places it at bottom center.
-   **Add** or **Enter** queues the comment. Next to Add, choose target **Main**
-   (default), **Fork**, or **Sub**. Fork and Sub sessions are created when you
-   **Send**, not when you Add. **Shift+Enter** inserts a newline. Use **×** or
-   **Esc** to discard the draft.
+   The composer title is the short tag (or Full screen / Area size); hover for
+   the full CSS selector. Next to **Add**, the chevron chooses **Main**
+   (default) or **Sub** even before you type a note. **Add** / **Enter** queues
+   only when the note is non-empty. Sub sessions are created when you **Send**,
+   not when you Add. **Shift+Enter** inserts a newline. Use **×** or **Esc** to
+   discard the draft.
 5. Add more comments, or choose **Done** to exit annotation mode. Open a
    thumbnail if you need to inspect the crop. Click a queued comment to edit it. Autosave keeps the editor open while you
    type. Blur or **Cmd+Enter** or **Ctrl+Enter** ends the edit. **Esc** discards
    changes since the last successful save.
-6. Choose **Send** in the panel. If delivery fails, retry or use **Copy
-   unsent**. Successfully delivered items leave the queue. **Send** stays
-   visible and is disabled when the queue is empty.
+6. Choose **Send** in the panel (label only, no plane icon). If delivery
+   fails, retry or use **Copy unsent**. Successfully delivered items leave the
+   queue. **Send** stays visible and is disabled when the queue is empty.
 
 Menus and controls:
 
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
 - **To do** and **In progress** headers always show (with chevrons). Each has a
-  **Clear** button. Counts have no badge fill. Queue rows show a Main/Fork/Sub
+  **Clear** button. Counts have no badge fill. Queue rows show a Main/Sub
   target badge.
 - While picking, the panel shows a centered **Done** control. The page toolbar
   also uses text **Done**.
