@@ -342,3 +342,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   collapse. Open state remembered in chrome.storage.
 - 1.7.3: Queue/Sent counts have no badge fill. Both sections use a Clear text
   button (Queue menu ⋯ removed). Page pick toolbar Done is text-only, centered.
+- 1.7.4: Every Pick re-injects selection.js (no opc_selection_reenter shortcut),
+  so toolbar markup updates after extension reload without a page refresh.

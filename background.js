@@ -1328,8 +1328,7 @@ async function enterSelectionMode(tabId) {
   const session = { phase: "hover" };
   selectionSessions.set(tabId, session);
   try {
-    if (previous && await sendSelectionCommand(tabId, "opc_selection_reenter"))
-      return;
+    await sendSelectionCommand(tabId, "opc_selection_exit");
     const response = await fetch(chrome.runtime.getURL("vendor/astryx/theme.css"));
     if (!response.ok)
       throw new Error("Could not load the annotation theme.");
@@ -1414,9 +1413,7 @@ async function submitPanelAnnotation(tabId, message) {
   if (message.finish === true) {
     await exitSelectionSession(tabId);
   } else {
-    selectionSessions.set(tabId, { phase: "hover" });
-    if (!await sendSelectionCommand(tabId, "opc_selection_reenter"))
-      selectionSessions.delete(tabId);
+    await enterSelectionMode(tabId);
   }
 }
 
