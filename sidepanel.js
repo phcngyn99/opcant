@@ -17,7 +17,16 @@ const state = {
   lastSignature: null,
   queue: [],
   history: [],
+  done: [],
+  doneOpen: true,
   openAttemptId: null,
+  doneShots: {},
+  doneShotErrors: {},
+  editingDoneId: null,
+  editingDoneEntryId: null,
+  editDonePrompt: "",
+  focusDoneEdit: false,
+  doneBusy: false,
   selection: null,
   sessions: null,
   sessionsContext: null,
@@ -95,7 +104,8 @@ const ICON_PATHS = {
   dot: '<circle cx="6" cy="6" r="2"/>',
   back: '<path d="M10 6H2M5.2 2.8L2 6l3.2 3.2"/>',
   more: '<circle cx="2.6" cy="6" r=".9"/><circle cx="6" cy="6" r=".9"/><circle cx="9.4" cy="6" r=".9"/>',
-  copy: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><path d="M8.5 3.5v-1a1 1 0 0 0-1-1h-5a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1"/>'
+  copy: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><path d="M8.5 3.5v-1a1 1 0 0 0-1-1h-5a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1"/>',
+  pencil: '<path d="m2 8.7-.5 2 2-.5 6.7-6.7-1.5-1.5L2 8.7z"/><path d="m7.8 2.9 1.5 1.5"/>'
 };
 
 function icon(name, size = 14) {
@@ -258,6 +268,7 @@ async function refreshState() {
         state.activity = response.activity || null;
         state.queue = Array.isArray(response.queue) ? response.queue : [];
         state.history = Array.isArray(response.history) ? response.history : [];
+        state.done = Array.isArray(response.done) ? response.done : [];
         if (!state.queue.length) {
           state.sendFailed = null;
           state.queueShots = {};
@@ -293,6 +304,7 @@ function stateSignature() {
       : null,
     queue: state.queue,
     history: state.history,
+    done: state.done,
     selection: state.selection,
     sendFailed: state.sendFailed
   });
@@ -699,6 +711,19 @@ function actionNode() {
 }
 
 function sendBarNode() {
+  if (state.editingDoneId && state.editingDoneEntryId) {
+    const attemptId = state.editingDoneId;
+    const entryId = state.editingDoneEntryId;
+    return h("div", { className: "send-bar" }, [
+      h("button", {
+        className: "btn full send",
+        text: state.doneBusy ? "Resending…" : "Resend",
+        attrs: { type: "button", title: "Resend edited prompt with original screenshot" },
+        disabled: state.doneBusy || !state.editDonePrompt.trim() || !state.doneShots[`${attemptId}:${entryId}`],
+        on: { click: resendDone }
+      })
+    ]);
+  }
   const count = state.queue.length;
   const label = state.pending ? "Sending…" : "Send";
   return h("div", { className: "send-bar" }, [
@@ -709,6 +734,125 @@ function sendBarNode() {
       on: { click: sendQueue }
     }, [h("span", { text: label })])
   ]);
+}
+
+function startDoneEdit(attempt, entry) {
+  state.editingDoneId = attempt.attemptId;
+  state.editingDoneEntryId = entry.id;
+  state.editDonePrompt = entry.comment || "";
+  state.focusDoneEdit = true;
+  const key = `${attempt.attemptId}:${entry.id}`;
+  if (!state.doneShots[key]) {
+    void sendPanelMessage({ type: "done_shots", attemptId: attempt.attemptId }).then((response) => {
+      if (response?.ok && response.shots?.[entry.id]) {
+        state.doneShots[key] = response.shots[entry.id];
+        render();
+      } else {
+        state.doneShotErrors[key] = true;
+        render();
+        toast("error", "Original screenshot is unavailable");
+      }
+    }).catch(() => {
+      state.doneShotErrors[key] = true;
+      render();
+      toast("error", "Original screenshot is unavailable");
+    });
+  }
+  render();
+}
+
+function cancelDoneEdit() {
+  state.editingDoneId = null;
+  state.editingDoneEntryId = null;
+  state.editDonePrompt = "";
+  render();
+}
+
+async function resendDone() {
+  if (state.doneBusy || !state.editDonePrompt.trim())
+    return;
+  state.doneBusy = true;
+  render();
+  try {
+    const response = await sendPanelMessage({
+      type: "resend_done_annotation",
+      attemptId: state.editingDoneId,
+      entryId: state.editingDoneEntryId,
+      comment: state.editDonePrompt
+    });
+    if (!response?.ok)
+      throw new Error(response?.error || "Could not resend annotation");
+    state.editingDoneId = null;
+    state.editingDoneEntryId = null;
+    state.editDonePrompt = "";
+    toast("success", "Annotation resent");
+  } catch (error) {
+    toast("error", error instanceof Error ? error.message : "Could not resend annotation");
+  } finally {
+    state.doneBusy = false;
+    await refreshState();
+  }
+}
+
+function doneNode() {
+  const done = Array.isArray(state.done) ? state.done : [];
+  const root = h("div", { className: "section done-section" });
+  root.appendChild(h("div", { className: "section-head" }, [
+    sectionToggleNode("done", state.doneOpen !== false),
+    h("div", { className: "title grow" }, [
+      h("span", { text: "Done" }),
+      h("span", { className: "count quiet", text: String(done.length) })
+    ]),
+  ]));
+  if (!done.length) {
+    root.appendChild(h("div", { className: `section-empty${state.doneOpen === false ? " collapsed" : ""}`, text: "Nothing done", attrs: { role: "status" } }));
+    return root;
+  }
+  const list = h("div", { className: `list cards${state.doneOpen === false ? " collapsed" : ""}` });
+  for (const attempt of done) {
+    const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
+    const row = h("div", { className: "history-item done-item" }, [
+      historyMarkNode("sent", false, { label: "Done", mark: "✓" }),
+      h("div", { className: "history-content" }, [
+        h("div", { className: "history-summary", text: historySummary(snapshots, attempt.totalCount) }),
+        h("div", { className: "history-meta", text: historyMetaText(attempt, "sent", { label: "Done", mark: "✓" }, null) })
+      ]),
+      historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt),
+      h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
+        const key = `${attempt.attemptId}:${entry.id}`;
+        const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
+        return h("div", { className: "sent-detail done-detail" }, [
+          state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
+          editing
+            ? h("textarea", {
+              className: "done-prompt",
+              text: state.editDonePrompt,
+              attrs: { "aria-label": `Edit prompt for ${entry.tag || "annotation"}`, rows: 3 },
+              on: {
+                input: (event) => { state.editDonePrompt = event.target.value; },
+                keydown: (event) => { if (event.key === "Escape") cancelDoneEdit(); }
+              }
+            })
+            : sentPromptNode(entryPromptText(entry)),
+          editing && state.doneShotErrors[key]
+            ? h("div", { className: "done-shot-error", text: "Original screenshot unavailable. Resend is disabled." , attrs: { role: "status" } })
+            : null,
+          h("button", {
+            className: "btn small ghost done-edit",
+            attrs: {
+              type: "button",
+              "aria-label": editing ? "Cancel prompt edit" : `Edit prompt for ${entry.tag || "annotation"}`,
+              title: editing ? "Cancel editing" : "Edit prompt"
+            },
+            on: { click: () => editing ? cancelDoneEdit() : startDoneEdit(attempt, entry) }
+          }, [editing ? h("span", { text: "Cancel" }) : icon("pencil")])
+        ]);
+      }))
+    ]);
+    list.appendChild(row);
+  }
+  root.appendChild(list);
+  return root;
 }
 
 function selectionNode() {
@@ -953,7 +1097,7 @@ function historyStatus(attempt) {
 }
 
 const HISTORY_BADGES = {
-  sent: { label: "Done", mark: "✓" },
+  sent: { label: "Sent", mark: "✓" },
   partial: { label: "Partly sent", mark: "~" },
   failed: { label: "Failed", mark: "!" }
 };
@@ -1439,6 +1583,7 @@ function connectedNode() {
   const history = historyNode();
   if (history)
     root.appendChild(history);
+  root.appendChild(doneNode());
   const sendBar = sendBarNode();
   if (sendBar)
     root.appendChild(sendBar);
@@ -1508,6 +1653,12 @@ function render() {
     }, 260);
   }
   app.replaceChildren(ui);
+  if (state.focusDoneEdit) {
+    state.focusDoneEdit = false;
+    const donePrompt = ui.querySelector(".done-prompt");
+    donePrompt?.focus({ preventScroll: true });
+    donePrompt?.setSelectionRange(donePrompt.value.length, donePrompt.value.length);
+  }
   const queueEdit = ui.querySelector(".queue-edit");
   if (queueEdit) {
     queueEdit.value = state.editComment;
@@ -1613,6 +1764,8 @@ async function writeSectionPrefs() {
 function toggleSection(section) {
   if (section === "queue")
     state.queueOpen = !state.queueOpen;
+  else if (section === "done")
+    state.doneOpen = !state.doneOpen;
   else
     state.historyOpen = !state.historyOpen;
   void writeSectionPrefs();

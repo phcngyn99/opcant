@@ -66,7 +66,7 @@ async function fetchStub(url, options = {}) {
     lastActivityUrl = u;
     const next = fetchPlan.activity.length
       ? fetchPlan.activity.shift()
-      : { status: 200, payload: { activity: null } };
+      : { status: 200, payload: { activity: null, activityInstanceId: "plugin-test", executionId: 0 } };
     if (next instanceof Error) throw next;
     return jsonResponse(next.status, next.payload);
   }
@@ -231,6 +231,10 @@ function historyJson(tabId) {
   const hist = annotationQueues.listHistory(scopeOf(tab));
   assert.equal(hist[0].status, "sent", "4: history status sent");
   assert.equal(hist[0].sentCount, 2, "4: history sentCount");
+  assert.equal(hist[0].targetSessionIds?.[0], "sess-104", "4: sent history tracks the resolved main target");
+  assert.equal(hist[0].targetExecutionIds?.["sess-104"]?.instanceId, "plugin-test", "4: sent history stores the plugin instance baseline");
+  assert.equal(hist[0].targetExecutionIds?.["sess-104"]?.executionId, 0, "4: sent history stores the execution counter baseline");
+  assert.equal(hist[0].completedAt, null, "4: send delivery alone does not mark task done");
   console.log("PASS 4: full success drains queue and logs a sent attempt");
 }
 
@@ -457,6 +461,7 @@ function historyJson(tabId) {
   assert.equal(ensureTargetCalls.length, 1, "14: one shared ensure-target for sub");
   assert.equal(annotationBodies.length, 2, "14: two annotation posts");
   assert.ok(annotationBodies.every((b) => b?.sessionId === "target-subagent-1"), "14: both posts use shared sub id");
+  assert.equal(JSON.stringify(annotationQueues.listHistory(scopeOf(tab))[0].targetSessionIds), JSON.stringify(["target-subagent-1"]), "14: sub-only batch tracks only its delivered target");
   assert.equal(claimedTabs.get(tab).sessionId, "sess-shared-sub", "14: claim remains main");
   assert.ok(claimedTabs.get(tab).trackedSessionIds.includes("target-subagent-1"), "14: tracks sub session");
   console.log("PASS 14: two sub items share one ensure-target; claim stays main");
@@ -483,6 +488,75 @@ function historyJson(tabId) {
   const body = sandbox.claimRequestBody(tab, claim.sessionId, claim);
   assert.ok(body.trackedSessionIds.includes("target-subagent-1"), "15: heartbeat body carries tracked ids");
   console.log("PASS 15: trackedSessionIds survive claim body for activity polling");
+}
+
+{
+  const tab = 118;
+  annotationBodies = [];
+  setClaim(tab, "sess-old-plugin");
+  await seedEntry(tab, "keep queued until plugin restarts");
+  fetchPlan.activity = [{ status: 200, payload: { activity: null } }];
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "16: old plugin cannot provide a safe execution baseline");
+  assert.match(res.error, /Restart the OpenCode plugin/, "16: response explains the required restart");
+  assert.equal(annotationBodies.length, 0, "16: send is not delivered without a baseline");
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "16: queued annotation stays available");
+  console.log("PASS 16: missing execution signal keeps send queued until plugin restart");
+}
+
+{
+  const tab = 120;
+  annotationBodies = [];
+  setClaim(tab, "sess-serialized");
+  await seedEntry(tab, "first batch");
+  const first = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(first.ok, true, "17: first batch sends");
+  await seedEntry(tab, "second batch");
+  const second = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(second.ok, false, "17: overlapping same-target batch stays queued");
+  assert.match(second.error, /previous batch/, "17: blocked send explains why it waits");
+  assert.equal(annotationBodies.length, 1, "17: blocked batch is not delivered");
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "17: blocked batch remains available");
+  console.log("PASS 17: same-target batches serialize until prior execution completes");
+}
+
+{
+  const tab = 122;
+  annotationBodies = [];
+  setClaim(tab, "sess-partial-serial");
+  await seedEntry(tab, "delivered prompt");
+  await seedEntry(tab, "retry prompt");
+  setAnnotationBehaviors(["ok", new Error("connection refused")]);
+  const first = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(first.ok, false, "18: first attempt is partial");
+  assert.equal(first.history.targetTaskCounts?.["sess-partial-serial"], 1, "18: partial record tracks delivered prompt count");
+  setAnnotationBehaviors([]);
+  const retry = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(retry.ok, false, "18: retry waits for delivered prompt to finish");
+  assert.match(retry.error, /previous batch/, "18: partial target keeps serialization lock");
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "18: retry prompt remains queued");
+  console.log("PASS 18: partial sends track delivered work and serialize retries");
+}
+
+{
+  const tab = 124;
+  annotationBodies = [];
+  setClaim(tab, "sess-external-busy");
+  await seedEntry(tab, "wait for external run");
+  fetchPlan.activity = [{
+    status: 200,
+    payload: {
+      activity: { state: "working", updatedAt: new Date().toISOString(), instanceId: "plugin-test", executionId: 4 },
+      activityInstanceId: "plugin-test",
+      executionId: 4
+    }
+  }];
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "19: busy external target blocks delivery");
+  assert.match(res.error, /Wait until OpenCode is idle/, "19: busy target explains the wait");
+  assert.equal(annotationBodies.length, 0, "19: busy target receives no new annotation");
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "19: queued annotation remains available");
+  console.log("PASS 19: active OpenCode work blocks ambiguous batch delivery");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

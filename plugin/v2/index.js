@@ -134,6 +134,7 @@ export default {
     const sessions = new Map()
     const claims = new Map()
     const activities = new Map()
+    const activityInstanceId = randomUUID()
     const controller = new AbortController()
     let activeSessionID
     let lastAnnotation
@@ -291,15 +292,17 @@ export default {
       }
       return [...claims.entries()].map(([tabId, claim]) => ({ tabId, ...claim })).sort((a, b) => a.tabId - b.tabId)
     }
-    const setActivity = (sessionID, state, detail) => {
+    const setActivity = (sessionID, state, detail, executionId) => {
       if (typeof sessionID !== "string" || !sessionID) return
       const previous = activities.get(sessionID)
       const now = new Date().toISOString()
       activities.set(sessionID, {
         sessionId: sessionID,
+        instanceId: activityInstanceId,
         state,
         since: state === previous?.state ? previous.since : now,
         updatedAt: now,
+        executionId: Number.isInteger(executionId) ? executionId : Number(previous?.executionId) || 0,
         detail: detail || null,
       })
       if (activities.size > 200) {
@@ -394,6 +397,7 @@ export default {
               activity: list[0] || null,
               activities: list.slice(0, 8),
               trackedSessionIds: unique,
+              activityInstanceId,
               claimed: true,
             }, origin)
           }
@@ -402,9 +406,12 @@ export default {
               if (claim.sessionId === sessionID) return true
               return Array.isArray(claim.trackedSessionIds) && claim.trackedSessionIds.includes(sessionID)
             })
+            const activity = activityFor(sessionID)
             return sendJson(res, 200, {
               sessionId: sessionID,
-              activity: activityFor(sessionID),
+              activity,
+              activityInstanceId,
+              executionId: activity?.executionId || 0,
               claimed: Boolean(claimForSession),
             }, origin)
           }
@@ -559,7 +566,8 @@ export default {
             activities.delete(event.data.sessionID)
             await persistSessions()
           } else if (event.type === "session.execution.started") {
-            setActivity(event.data.sessionID, "working")
+            const previous = activities.get(event.data.sessionID)
+            setActivity(event.data.sessionID, "working", null, (Number(previous?.executionId) || 0) + 1)
           } else if (event.type === "session.execution.succeeded") {
             setActivity(event.data.sessionID, "done")
           } else if (event.type === "session.execution.failed") {

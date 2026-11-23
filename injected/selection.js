@@ -212,6 +212,7 @@
       form { position: fixed; }
       .actions {
         display: flex;
+        align-items: center;
         justify-content: flex-end;
         gap: var(--spacing-2);
         margin-block-start: var(--spacing-3);
@@ -296,8 +297,8 @@
       .add-mode-pill {
         position: absolute;
         top: -11px;
-        left: 50%;
-        transform: translateX(-20%);
+        left: 0;
+        transform: none;
         z-index: 1;
         display: inline-flex;
         align-items: center;

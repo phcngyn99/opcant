@@ -415,3 +415,19 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - Restart the server after editing (`node model.cjs` from that cwd); the page
   HTML is in memory, not read per request.
 
+## 2026-11-23 — Done batches and prompt replay (1.8.13)
+
+- Each successful send stores target session IDs, plugin-instance IDs, and
+  execution counters. A batch moves to **Done** only after each target reports
+  a newer execution as `done`.
+- Original screenshot Data URLs live in extension IndexedDB for selected prompt
+  replay. Resend creates a new batch and leaves unrelated queue entries alone.
+- The `/activity` response adds backward-compatible execution IDs. The plugin
+  instance ID handles counter resets after a restart; the execution counter
+  lets the extension recognize fast runs between polls.
+- Activity remains session-level with no prompt IDs. Overlapping batches in
+  one session cannot be correlated exactly without prompt-level IDs. The
+  extension serializes sends per target until prior execution state resolves.
+- Add badge begins at the second *d*. Composer action controls align and stay
+  within the viewport.
+
