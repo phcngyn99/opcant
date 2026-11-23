@@ -1,4 +1,4 @@
-# OPCANT
+# Annotate
 
 Annotate a live page in Chrome and send the feedback to the OpenCode chat you
 choose. Each comment includes a cropped screenshot and page context. Element
@@ -20,7 +20,7 @@ It connects to OpenCode for the annotation workflow.
 2. Add `"./plugins/opencode-annotate-repo/v2/index.js"` to the `plugins` array
    in `~/.config/opencode/opencode.jsonc`. Restart OpenCode.
 3. Open `chrome://extensions`, enable **Developer mode**, and **Load unpacked**.
-   Select this checkout and pin **OPCANT**.
+   Select this checkout and pin **Annotate**.
 
 See the [install guide](docs/install-guide.md) for checks and troubleshooting.
 See the [privacy policy](docs/privacy.html) for permissions and storage.

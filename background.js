@@ -1445,7 +1445,7 @@ function activityBadge(tabId, activity) {
     queued: "Annotation queued"
   };
   if (chrome.action.setTitle)
-    chrome.action.setTitle({ tabId, title: `OpenCode Annotate — ${labels[activity.state] || activity.state}` }).catch(() => {});
+    chrome.action.setTitle({ tabId, title: `Annotate — ${labels[activity.state] || activity.state}` }).catch(() => {});
 }
 function notifyActivity(tabId, claim, activity) {
   if (!chrome.notifications?.create)

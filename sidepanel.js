@@ -1281,7 +1281,7 @@ async function reloadPage() {
 }
 
 function syncActivityTitle() {
-  const base = "OPCANT";
+  const base = "Annotate";
   const stateName = state.claim ? state.activity?.state : null;
   const suffix = stateName === "working"
     ? " · working"
