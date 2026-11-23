@@ -291,3 +291,10 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - Every shippable panel/selection change must bump `manifest.json` `version`
   and `version_name` before merge. Chrome treats same version as no update.
 - 1.6.1 → 1.6.2 covers header/sent/emoji + hover energy + tag labels.
+- 1.6.2 → 1.6.3 covers Send button energy hover glow.
+
+## 2026-11-23 — Send button energy hover
+
+- Bottom Send uses the same orange energy pulse language as selection hover:
+  outer glow box-shadow animation on `:hover` / `:focus-visible`, static dim
+  glow when reduced-motion is on.
