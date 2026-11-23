@@ -248,10 +248,26 @@
     if (!extensionAlive())
       return Promise.reject(new Error("Extension reloaded. Refresh this page and try again."));
     try {
-      return chrome.runtime.sendMessage(payload);
+      const sent = chrome.runtime.sendMessage(payload);
+      return Promise.resolve(sent).catch((error) => {
+        if (extensionGone(error) || !extensionAlive())
+          throw new Error("Extension reloaded. Refresh this page and try again.");
+        throw error;
+      });
     } catch (error) {
       return Promise.reject(error);
     }
+  }
+  function trackPick(promise) {
+    const next = Promise.resolve(promise).catch((error) => {
+      if (extensionGone(error) || !extensionAlive()) {
+        cleanup();
+        return { ok: false, error: "Extension reloaded. Refresh this page and try again." };
+      }
+      return { ok: false, error: error?.message || "Annotation mode ended. Reopen it to try again." };
+    });
+    pick = next;
+    return next;
   }
   try {
     chrome.storage.local.get("theme").then(({ theme }) => setTheme(theme)).catch(() => {});
@@ -354,6 +370,10 @@
     return element.closest("a[href], button, label, [role=button], [role=link]") || element;
   }
   function onPointerDown(event) {
+    if (!extensionAlive()) {
+      cleanup();
+      return;
+    }
     if (saving || !event.isPrimary || event.button !== 0)
       return;
     const point = eventPoint(event);
@@ -366,6 +386,10 @@
     surface.setPointerCapture(event.pointerId);
   }
   function onPointerMove(event) {
+    if (!extensionAlive()) {
+      cleanup();
+      return;
+    }
     if (!event.isPrimary)
       return;
     if (pointer) {
@@ -405,6 +429,11 @@
   function onPointerUp(event) {
     if (pointer?.id !== event.pointerId)
       return;
+    if (!extensionAlive()) {
+      resetPointer();
+      cleanup();
+      return;
+    }
     const moved = pointer.moved || movedFromPress(event);
     const moving = pointer.moving;
     const rect = free ? draggedRect(event) : null;
@@ -416,7 +445,9 @@
         lockedRect = rect;
         highlight(rect);
         placeComposer();
-        pick = pick.then(result => result?.ok ? requestPick({ tag: "region", rect }, true) : result);
+        trackPick(Promise.resolve(pick).then((result) => (
+          result?.ok ? requestPick({ tag: "region", rect }, true) : result
+        )));
       } else {
         lock({ tag: "region", rect });
       }
@@ -479,17 +510,10 @@
     target.title = element.selector || label;
     placeComposer();
     comment.focus({ preventScroll: true });
-    pick = requestPick(element);
+    trackPick(requestPick(element));
   }
   function requestPick(element, reposition = false) {
-    return runtimeSend({ type: "selection_pick", element, reposition, viewport: describeViewport() })
-      .catch((error) => {
-        if (extensionGone(error) || !extensionAlive()) {
-          cleanup();
-          return { ok: false, error: "Extension reloaded. Refresh this page and try again." };
-        }
-        return { ok: false, error: "Annotation mode ended. Reopen it to try again." };
-      });
+    return runtimeSend({ type: "selection_pick", element, reposition, viewport: describeViewport() });
   }
   function reset() {
     lockedRect = null;
