@@ -46,8 +46,10 @@ after changing browser code.
 
 1. Open an HTTP or HTTPS page on the same computer as OpenCode. Click the
    extension icon or press **Alt+Shift+A**.
-2. Pick a chat. **Pick** starts selection mode and may ask for site
-   access. Chrome needs screenshot access to capture the page.
+2. Under **Connect to a chat**, **click a session row** to connect this tab.
+   That is how you open/link a chat from the extension UI. Refresh the list if
+   needed. **Pick** starts selection mode and may ask for site access. Chrome
+   needs screenshot access to capture the page.
 3. Click an element or choose **Full screen** for the entire
    visible tab. Choose **Free form** to capture a rectangle.
    Drag to draw the rectangle and dim the rest of the page. Drag inside the
@@ -68,9 +70,12 @@ Menus and controls:
 
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
-- **Clear queue** is in the queue menu.
-- Click a **Sent** row to expand or collapse its details. Recent screenshots are available
-  while the panel stays open. **×** clears the extension’s send record.
+- **Queue** and **Sent** headers always show (with chevrons). Each has a
+  **Clear** button. Counts have no badge fill.
+- While picking, the panel shows a centered **Done** control. The page toolbar
+  also uses text **Done**.
+- Click a **Sent** row to expand image + full prompt. Collapsed row shows the
+  prompt with ellipsis. **×** clears that send record.
 - Dark is the default. The theme button switches the panel and page controls
   between light and dark.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
@@ -89,7 +94,8 @@ OpenCode receives the comment, page URL and title, viewport size, target
 coordinates, and the screenshot attachment. Element captures also include the
 selector, tag, role, visible text, and ARIA label when available. Area captures
 identify a viewport rectangle. The status chip shows queued, working, finished,
-failed, or cancelled. **Reload page** appears when the run finishes.
+failed, or cancelled. A header reload control appears when the run finishes
+(no “Reloaded” toast). Toolbar action badges are not used.
 
 ## 5. Troubleshoot
 

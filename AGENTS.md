@@ -1,7 +1,8 @@
-# AGENTS.md — opcant
+# AGENTS.md — opcant (product: Annotate)
 
-Chrome MV3 side panel and OpenCode plugin. Annotate an element or area on the
-page, then send the cropped screenshot and context to a local OpenCode chat.
+Chrome MV3 side panel and OpenCode plugin. Product name in the UI is
+**Annotate**. Annotate an element or area on the page, then send the cropped
+screenshot and context to a local OpenCode chat.
 
 Long-lived decisions live in [MEMORY.md](MEMORY.md). Read it before changing
 architecture. Append to it; never rewrite history there.
@@ -37,7 +38,7 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
 
 - No React, no bundler, no build step. MV3 blocks remote scripts and fonts.
 - No remote assets. UI icons are inline SVG, chat avatars are emoji, and the
-  manifest points to the bundled bullseye toolbar icons.
+  manifest points to white pick-crosshair toolbar icons (transparent PNG).
 - Styles use Astryx tokens only: `--color-*`, `--spacing-*`, `--radius-*`,
   `--shadow-*`, `--font-*`. No hex literals in `sidepanel.html`.
 - One palette. Light and dark resolve through `light-dark()`. Do not add a second
@@ -56,14 +57,16 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
   show no relative time.
 - Reload pill appears only when a run finishes.
 - Dark is the default. Theme choice is remembered in `chrome.storage.local`.
-- Picker sorts running chats first. Rows are never grayed out: the plugin's
-  `running` flag can be stale, and dimming a live chat is worse than showing
-  every row the same.
-- `Clear queue` refreshes panel state after draining. `Copy unsent` remains
-  available after failed delivery. Send stays visible while connected.
-- Sent records expand to show annotation details. Recent sent screenshots
-  live in panel memory.
-- Header stays one line at 340px.
+- Picker: click a session row to connect (`connect_tab_to_session`). That is
+  how the extension opens/links a chat. Sort running chats first. Do not gray
+  rows out.
+- Queue and Sent always render (empty copy when empty). Section chevrons stay.
+  Counts have no badge background. Both sections use a **Clear** text button.
+- While picking, panel shows centered **Done** only (no “Pick on page”).
+- `Clear queue` / `Clear` sent refresh state after draining. `Copy unsent`
+  remains available after failed delivery. Send stays visible while connected.
+- Sent collapsed row shows prompt + ellipsis; expand shows image + full prompt.
+- Header stays one line at 340px. No toolbar action badge overlays on the logo.
 
 ## Background messages
 
