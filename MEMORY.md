@@ -355,3 +355,11 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.7.10: Transparent icons with white crosshair only (user preference).
 - 1.7.11: Stop putting ✓/●/! badges on the toolbar action icon. Title tooltip
   still reflects activity; logo stays clean.
+
+## 2026-11-23 — docs synced to Annotate 1.7.x
+
+- README, install guide, and AGENTS describe product name **Annotate**, version
+  1.7.11, white transparent icons, always-on Queue/Sent, Done-while-picking,
+  no toolbar badge.
+- Docs spell out: click a picker session row to connect/open that chat
+  (`connect_tab_to_session`). Extension does not launch OpenCode itself.
