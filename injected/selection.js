@@ -24,13 +24,51 @@
       .outline {
         position: fixed;
         border-radius: var(--radius-inner);
-        background: color-mix(in srgb, var(--color-background-orange) 40%, transparent);
-        box-shadow: inset 0 0 0 2px var(--color-icon-orange), 0 0 0 1px var(--color-border);
-      }
-      .outline.locked { background: transparent; }
-      .outline.area {
         background: transparent;
-        box-shadow: inset 0 0 0 2px var(--color-icon-orange), 0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 48%));
+        box-shadow:
+          inset 0 0 0 2px var(--color-icon-orange),
+          0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 55%, transparent),
+          0 0 18px 2px color-mix(in srgb, var(--color-icon-orange) 45%, transparent),
+          0 0 42px 8px color-mix(in srgb, var(--color-icon-orange) 22%, transparent),
+          0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 52%));
+        animation: opc-energy 900ms ease-in-out infinite;
+      }
+      .outline.locked {
+        animation: none;
+        box-shadow:
+          inset 0 0 0 2px var(--color-icon-orange),
+          0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 40%, transparent),
+          0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 52%));
+      }
+      .outline.area {
+        animation: opc-energy 900ms ease-in-out infinite;
+        box-shadow:
+          inset 0 0 0 2px var(--color-icon-orange),
+          0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 55%, transparent),
+          0 0 18px 2px color-mix(in srgb, var(--color-icon-orange) 45%, transparent),
+          0 0 42px 8px color-mix(in srgb, var(--color-icon-orange) 22%, transparent),
+          0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 52%));
+      }
+      @keyframes opc-energy {
+        0%, 100% {
+          box-shadow:
+            inset 0 0 0 2px var(--color-icon-orange),
+            0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 50%, transparent),
+            0 0 14px 1px color-mix(in srgb, var(--color-icon-orange) 35%, transparent),
+            0 0 28px 4px color-mix(in srgb, var(--color-icon-orange) 16%, transparent),
+            0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 52%));
+        }
+        50% {
+          box-shadow:
+            inset 0 0 0 2px var(--color-icon-orange),
+            0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 80%, transparent),
+            0 0 24px 4px color-mix(in srgb, var(--color-icon-orange) 55%, transparent),
+            0 0 56px 12px color-mix(in srgb, var(--color-icon-orange) 28%, transparent),
+            0 0 0 100vmax var(--color-overlay-scrim, rgb(0 0 0 / 52%));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .outline, .outline.area { animation: none; }
       }
       .toolbar, form {
         position: fixed;
@@ -408,10 +446,14 @@
     composer.hidden = false;
     composer.dataset.fullScreen = String(element.tag === "viewport");
     const isArea = element.tag === "region";
-    const label = element.tag === "viewport" ? "Full screen" : isArea ? "Area" : element.ariaLabel || element.text || element.selector || element.tag;
-    const kind = element.role || element.tag;
-    targetLabel.textContent = label.slice(0, 100);
-    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : kind === label || kind === "viewport" ? "" : kind;
+    const label = element.tag === "viewport"
+      ? "Full screen"
+      : isArea
+        ? "Area"
+        : (element.tag || "element");
+    const kind = element.role && element.role !== element.tag ? element.role : "";
+    targetLabel.textContent = label;
+    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : kind;
     target.title = element.selector || label;
     placeComposer();
     comment.focus({ preventScroll: true });

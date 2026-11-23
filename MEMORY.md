@@ -278,3 +278,10 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   dropped from the detail body to avoid repeating collapsed data.
 - History item UI split into small nodes: mark, summary, meta, error, retry,
   dismiss, preview, prompt, details list.
+
+## 2026-11-23 — hover blackout energy + tag-only labels
+
+- Element hover uses full-page blackout via the highlight box-shadow ring, with
+  a pulsing orange energy glow. Locked keeps blackout without the pulse.
+- Composer/panel target labels show the tag only (`h1`), not aria/text/selector.
+  Copy still uses the CSS selector when available.
