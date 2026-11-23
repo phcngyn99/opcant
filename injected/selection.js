@@ -223,15 +223,22 @@
         color: var(--color-text-secondary);
       }
       .add-split button[type="submit"] {
+        position: relative;
         border-radius: var(--radius-element) 0 0 var(--radius-element);
-        min-width: 5.75rem;
-        width: 5.75rem;
-        justify-content: space-between;
-        padding-inline: var(--spacing-2);
+        min-width: 4.25rem;
+        width: 4.25rem;
+        justify-content: center;
+        padding: var(--spacing-1) var(--spacing-3) var(--spacing-1) var(--spacing-2);
         background: transparent;
         color: inherit;
-        gap: var(--spacing-2);
+        gap: 0;
         box-sizing: border-box;
+      }
+      .add-label {
+        position: relative;
+        display: inline-block;
+        line-height: 1;
+        padding-inline-end: 0;
       }
       .add-split:not(.is-disabled) button[type="submit"]:hover:not(:disabled) {
         background: color-mix(in srgb, var(--color-icon-orange) 88%, var(--color-background-surface));
@@ -242,27 +249,34 @@
         color: inherit;
       }
       .add-mode-pill {
+        position: absolute;
+        top: -7px;
+        right: -10px;
+        z-index: 1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 2.1rem;
-        width: 2.1rem;
-        padding: 1px 0;
+        min-width: 0;
+        max-width: 2.4rem;
+        padding: 1px 4px;
         border-radius: 999px;
-        background: color-mix(in srgb, var(--color-on-accent) 16%, transparent);
-        color: inherit;
-        font-size: 9px;
+        background: var(--color-on-accent);
+        color: var(--color-icon-orange);
+        font-size: 8px;
         font-weight: var(--font-weight-semibold, 600);
-        letter-spacing: 0.03em;
+        letter-spacing: 0.04em;
         line-height: 1.15;
         text-transform: uppercase;
-        overflow: hidden;
-        text-overflow: clip;
         white-space: nowrap;
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 55%, transparent);
+        pointer-events: none;
       }
       .add-split.is-disabled .add-mode-pill {
-        background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent);
+        background: var(--color-background-muted);
+        color: var(--color-text-secondary);
+        box-shadow: 0 0 0 1px var(--color-border);
       }
+      .add-mode-pill[data-mode="main"] { display: none; }
       .add-mode-toggle {
         display: inline-flex;
         align-items: center;
@@ -354,8 +368,7 @@
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
           <div class="add-split is-disabled" data-mode="main">
             <button type="submit" title="Add annotation (Enter)" disabled>
-              <span class="add-label">Add</span>
-              <span class="add-mode-pill" data-role="mode-pill">Main</span>
+              <span class="add-label">Add<span class="add-mode-pill" data-role="mode-pill" data-mode="main">Main</span></span>
             </button>
             <button type="button" class="add-mode-toggle" aria-label="Choose annotation target" aria-haspopup="menu" aria-expanded="false" title="Choose target" disabled>
               ${glyph("m6 9 6 6 6-6")}
@@ -416,8 +429,10 @@
     targetMode = mode === "subagent" ? "subagent" : "main";
     if (addSplit)
       addSplit.dataset.mode = targetMode;
-    if (modePill)
+    if (modePill) {
       modePill.textContent = MODE_LABEL[targetMode];
+      modePill.dataset.mode = targetMode;
+    }
     for (const option of modeOptions) {
       const on = option.dataset.mode === targetMode;
       option.setAttribute("aria-checked", on ? "true" : "false");

@@ -48,14 +48,14 @@ The extension cannot start OpenCode itself.
 3. Select element, area, or full screen. Write a note. **Add** queues it. Use the
    Add dropdown target: **Main** (default, connected chat), **Fork** (new full
    chat at Send), or **Sub** (child of main at Send).
-4. Review **Queue** (always shown; mode badge on each row). Edit comments inline.
+4. Review **To do** (always shown; mode badge on each row). Edit comments inline.
    **Send** at the bottom creates one shared fork and one shared subagent for
    that batch when needed, then delivers.
-5. **Sent** stays visible. Collapsed row shows the prompt with ellipsis; expand
+5. **In progress** stays visible. Collapsed row shows the prompt with ellipsis; expand
    for image + full prompt.
 
 While picking, the panel shows a centered **Done** button (not “Pick on page”).
-Queue and Sent have chevrons, plain counts, and **Clear**. Failed sends keep
+To do and In progress have chevrons, plain counts, and **Clear**. Failed sends keep
 unsent items for retry. Dark theme is default.
 
 ## Develop

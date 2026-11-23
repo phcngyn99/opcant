@@ -422,8 +422,22 @@ export default {
           extensionVersion = typeof body.extensionVersion === "string" ? body.extensionVersion : extensionVersion
           const prior = claims.get(Number(body.tabId))
           const now = new Date().toISOString()
-          claims.set(Number(body.tabId), { sessionId: body.sessionId, claimedAt: prior?.claimedAt || now, lastSeenAt: now, extensionVersion })
-          return sendJson(res, 200, { ok: true, sessionId: body.sessionId }, origin)
+          const fromBody = Array.isArray(body.trackedSessionIds)
+            ? body.trackedSessionIds.filter((id) => typeof id === "string" && id && id !== body.sessionId)
+            : []
+          const fromPrior = Array.isArray(prior?.trackedSessionIds) ? prior.trackedSessionIds : []
+          const tracked = []
+          for (const id of [...fromPrior, ...fromBody]) {
+            if (typeof id === "string" && id && id !== body.sessionId && !tracked.includes(id)) tracked.push(id)
+          }
+          claims.set(Number(body.tabId), {
+            sessionId: body.sessionId,
+            claimedAt: prior?.claimedAt || now,
+            lastSeenAt: now,
+            extensionVersion,
+            trackedSessionIds: tracked.slice(-8),
+          })
+          return sendJson(res, 200, { ok: true, sessionId: body.sessionId, trackedSessionIds: tracked.slice(-8) }, origin)
         }
         if (req.method === "POST" && url.pathname === "/unclaim") {
           const body = await readJson(req)

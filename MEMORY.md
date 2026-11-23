@@ -381,3 +381,11 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   shared fork and one shared subagent via `POST /session/ensure-target`.
 - Failed ensure does not post that partition to Main. Subagents stay hidden
   from the picker (`parentID` filter).
+
+## 2026-11-23 — To do / In progress + sub track claim (1.8.8)
+
+- Queue → **To do**, Sent → **In progress**.
+- Add mode is a corner notidot-style pill on the Add label (hidden for Main).
+- Root cause of lost sub activity: `/claim` heartbeat dropped `trackedSessionIds`.
+  Heartbeat now preserves/merges tracked ids; extension sends them on claim.
+- Activity chip prefixes `Sub ·` when the live session is not the main claim.

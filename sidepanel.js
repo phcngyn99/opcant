@@ -764,7 +764,7 @@ function queueNode() {
   root.appendChild(h("div", { className: "section-head" }, [
     sectionToggleNode("queue", state.queueOpen),
     h("div", { className: "title grow" }, [
-      h("span", { text: "Queue" }),
+      h("span", { text: "To do" }),
       h("span", { className: "count quiet", text: String(queue.length) })
     ]),
     h("button", {
@@ -772,8 +772,8 @@ function queueNode() {
       text: "Clear",
       attrs: {
         type: "button",
-        title: "Clear queue",
-        "aria-label": "Clear queue",
+        title: "Clear",
+        "aria-label": "Clear",
         disabled: state.pending || !queue.length
       },
       on: { click: clearQueue }
@@ -801,7 +801,7 @@ function queueNode() {
   if (!queue.length) {
     root.appendChild(h("div", {
       className: `section-empty${state.queueOpen ? "" : " collapsed"}`,
-      text: "No items in queue",
+      text: "No items to do",
       attrs: { role: "status" }
     }));
     return root;
@@ -953,7 +953,7 @@ function historyStatus(attempt) {
 }
 
 const HISTORY_BADGES = {
-  sent: { label: "Sent", mark: "✓" },
+  sent: { label: "Done", mark: "✓" },
   partial: { label: "Partly sent", mark: "~" },
   failed: { label: "Failed", mark: "!" }
 };
@@ -993,7 +993,7 @@ function sentPreviewNode(preview, label = "Enlarge sent screenshot") {
     } }
   }, [h("img", {
     className: "selection-preview",
-    attrs: { src: preview, alt: "Sent screenshot" }
+    attrs: { src: preview, alt: "Annotation screenshot" }
   })]);
 }
 
@@ -1019,7 +1019,7 @@ function sentDetailsNode(snapshots) {
     return null;
   return h("div", {
     className: "sent-details",
-    attrs: { role: "region", "aria-label": "Sent annotation details" }
+    attrs: { role: "region", "aria-label": "In-progress annotation details" }
   }, snapshots.map(sentDetailNode));
 }
 
@@ -1133,7 +1133,7 @@ function historyNode() {
   root.appendChild(h("div", { className: "section-head" }, [
     sectionToggleNode("sent", state.historyOpen),
     h("div", { className: "title grow" }, [
-      h("span", { text: "Sent" }),
+      h("span", { text: "In progress" }),
       h("span", { className: "count quiet", text: String(history.length) })
     ]),
     h("button", {
@@ -1151,7 +1151,7 @@ function historyNode() {
   if (!history.length) {
     root.appendChild(h("div", {
       className: `section-empty${state.historyOpen ? "" : " collapsed"}`,
-      text: "No sent items",
+      text: "Nothing in progress",
       attrs: { role: "status" }
     }));
     return root;

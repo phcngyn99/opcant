@@ -72,12 +72,12 @@ Menus and controls:
 
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
-- **Queue** and **Sent** headers always show (with chevrons). Each has a
+- **To do** and **In progress** headers always show (with chevrons). Each has a
   **Clear** button. Counts have no badge fill. Queue rows show a Main/Fork/Sub
   target badge.
 - While picking, the panel shows a centered **Done** control. The page toolbar
   also uses text **Done**.
-- Click a **Sent** row to expand image + full prompt. Collapsed row shows the
+- Click a **In progress** row to expand image + full prompt. Collapsed row shows the
   prompt with ellipsis. **×** clears that send record.
 - Dark is the default. The theme button switches the panel and page controls
   between light and dark.
