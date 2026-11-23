@@ -126,12 +126,12 @@ async function closeSession(session) {
 }
 
 function sessionsNode() {
-  const root = h("div", { className: "contents" });
+  const root = h("div", { className: "picker-contents" });
   root.appendChild(panelHeaderNode({
     titleChildren: [
       h("div", { className: "title", text: "Connect to a chat" })
     ],
-    startAction: h("button", {
+    endAction: h("button", {
       className: "icon-btn",
       attrs: { type: "button", "aria-label": "Refresh chat list", title: "Refresh chat list" },
       on: { click: fetchSessions }
