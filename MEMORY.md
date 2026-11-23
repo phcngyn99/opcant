@@ -336,3 +336,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   × glyph turns red on hover (queue + sent).
 - 1.7.0: Queue and Sent always expanded (no collapse chevron). Sent collapsed
   row shows the prompt with ellipsis instead of "1 annotation".
+- 1.7.1: Queue and Sent sections always render even when empty ("No items in
+  queue" / "No sent items").

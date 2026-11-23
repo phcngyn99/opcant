@@ -760,24 +760,29 @@ function selectionNode() {
 }
 
 function queueNode() {
-  if (!state.queue.length)
-    return null;
+  const queue = Array.isArray(state.queue) ? state.queue : [];
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
     h("div", { className: "title grow" }, [
       h("span", { text: "Queue" }),
-      h("span", { className: "count", text: String(state.queue.length) })
+      h("span", { className: "count", text: String(queue.length) })
     ]),
     h("div", { className: "menu-wrap" }, [
       h("button", {
         className: "icon-btn",
-        attrs: { type: "button", "aria-label": "Queue actions", "aria-expanded": String(state.queueMenu), title: "Queue actions" },
+        attrs: {
+          type: "button",
+          "aria-label": "Queue actions",
+          "aria-expanded": String(state.queueMenu),
+          title: "Queue actions",
+          disabled: !queue.length && !state.queueMenu
+        },
         on: { click: () => { state.queueMenu = !state.queueMenu; render(); } }
       }, [icon("more")]),
       state.queueMenu ? h("div", { className: "menu", attrs: { role: "menu" } }, [
         h("button", {
           className: "menu-item",
-          attrs: { type: "button", role: "menuitem", disabled: state.pending },
+          attrs: { type: "button", role: "menuitem", disabled: state.pending || !queue.length },
           on: { click: () => { state.queueMenu = false; clearQueue(); } }
         }, [icon("trash"), h("span", { text: "Clear queue" })])
       ]) : null
@@ -785,7 +790,7 @@ function queueNode() {
   ]));
   if (state.sendFailed) {
     const delivered = state.sendFailed.sent || 0;
-    const failed = state.sendFailed.failed || state.queue.length;
+    const failed = state.sendFailed.failed || queue.length;
     const total = delivered + failed;
     root.appendChild(h("div", { className: "send-failure", attrs: { role: "alert" } }, [
       h("div", {
@@ -797,13 +802,21 @@ function queueNode() {
       h("button", {
         className: "btn small",
         attrs: { type: "button" },
-        disabled: state.copying || state.pending,
+        disabled: state.copying || state.pending || !queue.length,
         on: { click: copyUnsent }
-      }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent" : `Copy ${state.queue.length} unsent` })])
+      }, [icon("copy"), h("span", { text: queue.length === 1 ? "Copy unsent" : `Copy ${queue.length} unsent` })])
     ]));
   }
+  if (!queue.length) {
+    root.appendChild(h("div", {
+      className: "section-empty",
+      text: "No items in queue",
+      attrs: { role: "status" }
+    }));
+    return root;
+  }
   const listContainer = h("div", { className: "list queue-review" });
-  state.queue.forEach((entry, index) => listContainer.appendChild(queueItemNode(entry, index)));
+  queue.forEach((entry, index) => listContainer.appendChild(queueItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;
 }
@@ -1112,25 +1125,37 @@ function historyItemNode(attempt, working) {
 }
 
 function historyNode() {
-  if (!Array.isArray(state.history) || !state.history.length)
-    return null;
+  const history = Array.isArray(state.history) ? state.history : [];
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
     h("div", { className: "title grow" }, [
       h("span", { text: "Sent" }),
-      h("span", { className: "count quiet", text: String(state.history.length) })
+      h("span", { className: "count quiet", text: String(history.length) })
     ]),
     h("button", {
       className: "btn small ghost",
       text: "Clear",
-      attrs: { type: "button", title: "Clear sent history for this tab", "aria-label": "Clear sent history" },
+      attrs: {
+        type: "button",
+        title: "Clear sent history for this tab",
+        "aria-label": "Clear sent history",
+        disabled: !history.length
+      },
       on: { click: clearHistory }
     })
   ]));
+  if (!history.length) {
+    root.appendChild(h("div", {
+      className: "section-empty",
+      text: "No sent items",
+      attrs: { role: "status" }
+    }));
+    return root;
+  }
   const listContainer = h("div", { className: "list cards" });
   const working = state.activity?.state === "working"
-    ? state.history.find(attempt => historyStatus(attempt) === "sent") : null;
-  for (const attempt of state.history)
+    ? history.find(attempt => historyStatus(attempt) === "sent") : null;
+  for (const attempt of history)
     listContainer.appendChild(historyItemNode(attempt, attempt === working));
   root.appendChild(listContainer);
   return root;
