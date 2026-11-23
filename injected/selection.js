@@ -195,25 +195,106 @@
       button[type="submit"]:not(:disabled) { background: color-mix(in srgb, var(--color-icon-orange) 78%, var(--color-background-surface)); color: var(--color-on-accent); }
       button[type="submit"]:hover:not(:disabled) { filter: brightness(1.12); }
       .add-split {
+        position: relative;
         display: inline-flex;
         align-items: stretch;
         border-radius: var(--radius-element);
-        overflow: hidden;
-      }
-      .add-split button[type="submit"] { border-radius: 0; min-width: 4.5rem; }
-      .add-target {
-        appearance: none;
-        border: 0;
-        margin: 0;
-        padding: var(--spacing-1) var(--spacing-2);
-        min-height: 32px;
-        background: color-mix(in srgb, var(--color-icon-orange) 55%, var(--color-background-surface));
+        overflow: visible;
+        background: color-mix(in srgb, var(--color-icon-orange) 78%, var(--color-background-surface));
         color: var(--color-on-accent);
-        font: inherit;
+      }
+      .add-split.is-disabled {
+        background: var(--color-background-muted);
+        color: var(--color-text-secondary);
+      }
+      .add-split button[type="submit"] {
+        border-radius: var(--radius-element) 0 0 var(--radius-element);
+        min-width: 0;
+        padding-inline-end: var(--spacing-2);
+        background: transparent;
+        color: inherit;
+        gap: var(--spacing-2);
+      }
+      .add-split:not(.is-disabled) button[type="submit"]:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--color-icon-orange) 88%, var(--color-background-surface));
+        filter: none;
+      }
+      .add-split button[type="submit"]:disabled {
+        background: transparent;
+        color: inherit;
+      }
+      .add-mode-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.75rem;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--color-on-accent) 18%, transparent);
+        color: inherit;
+        font-size: 11px;
         font-weight: var(--font-weight-semibold, 600);
+        letter-spacing: 0.02em;
+        line-height: 1.2;
+        text-transform: uppercase;
+      }
+      .add-split.is-disabled .add-mode-pill {
+        background: color-mix(in srgb, var(--color-text-secondary) 16%, transparent);
+      }
+      .add-mode-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        min-height: 32px;
+        padding: 0;
+        border: 0;
+        border-radius: 0 var(--radius-element) var(--radius-element) 0;
+        background: color-mix(in srgb, var(--color-on-accent) 12%, transparent);
+        color: inherit;
         cursor: pointer;
       }
-      .add-target:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
+      .add-split:not(.is-disabled) .add-mode-toggle:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
+      }
+      .add-mode-toggle:disabled { cursor: default; opacity: 0.7; }
+      .add-mode-toggle svg { width: 14px; height: 14px; display: block; }
+      .add-mode-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 6px);
+        z-index: 5;
+        min-width: 120px;
+        padding: 4px;
+        border-radius: var(--radius-element);
+        background: var(--color-background-surface);
+        color: var(--color-text);
+        box-shadow: 0 0 0 1px var(--color-border-emphasized), var(--shadow-med, 0 8px 24px color-mix(in srgb, #000 24%, transparent));
+        display: none;
+      }
+      .add-mode-menu[data-open="true"] { display: grid; gap: 2px; }
+      .add-mode-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        border: 0;
+        border-radius: calc(var(--radius-element) - 2px);
+        background: transparent;
+        color: inherit;
+        padding: 8px 10px;
+        font: inherit;
+        font-weight: var(--font-weight-semibold, 600);
+        text-align: left;
+        cursor: pointer;
+      }
+      .add-mode-option:hover,
+      .add-mode-option[aria-checked="true"] {
+        background: var(--color-background-muted);
+      }
+      .add-mode-option .check { width: 14px; opacity: 0; }
+      .add-mode-option[aria-checked="true"] .check { opacity: 1; }
       .cancel svg { display: block; width: 16px; height: 16px; }
       button:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
       :focus-visible { outline: 2px solid var(--color-icon-orange); outline-offset: 2px; }
@@ -242,13 +323,20 @@
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
-          <div class="add-split">
-            <button type="submit" title="Add annotation (Enter)" disabled><span>Add</span> <kbd class="shortcut" aria-hidden="true">↵</kbd></button>
-            <select class="add-target" aria-label="Annotation target" title="Annotation target">
-              <option value="main" selected>Main</option>
-              <option value="fork">Fork</option>
-              <option value="subagent">Sub</option>
-            </select>
+          <div class="add-split is-disabled" data-mode="main">
+            <button type="submit" title="Add annotation (Enter)" disabled>
+              <span class="add-label">Add</span>
+              <kbd class="shortcut" aria-hidden="true">↵</kbd>
+              <span class="add-mode-pill" data-role="mode-pill">Main</span>
+            </button>
+            <button type="button" class="add-mode-toggle" aria-label="Choose annotation target" aria-haspopup="menu" aria-expanded="false" title="Choose target" disabled>
+              ${glyph("m6 9 6 6 6-6")}
+            </button>
+            <div class="add-mode-menu" role="menu" aria-label="Annotation target" data-open="false" hidden>
+              <button type="button" class="add-mode-option" role="menuitemradio" data-mode="main" aria-checked="true"><span>Main</span><span class="check" aria-hidden="true">✓</span></button>
+              <button type="button" class="add-mode-option" role="menuitemradio" data-mode="fork" aria-checked="false"><span>Fork</span><span class="check" aria-hidden="true">✓</span></button>
+              <button type="button" class="add-mode-option" role="menuitemradio" data-mode="subagent" aria-checked="false"><span>Sub</span><span class="check" aria-hidden="true">✓</span></button>
+            </div>
           </div>
         </div>
       </form>
@@ -286,16 +374,80 @@
   const comment = ui.querySelector("textarea");
   const cancel = ui.querySelector(".cancel");
   const add = ui.querySelector("[type=submit]");
-  const targetModeSelect = ui.querySelector(".add-target");
+  const addSplit = ui.querySelector(".add-split");
+  const modePill = ui.querySelector('[data-role="mode-pill"]');
+  const modeToggle = ui.querySelector(".add-mode-toggle");
+  const modeMenu = ui.querySelector(".add-mode-menu");
+  const modeOptions = Array.from(ui.querySelectorAll(".add-mode-option"));
   const errorText = ui.querySelector(".error");
+  const MODE_LABEL = { main: "Main", fork: "Fork", subagent: "Sub" };
+  let targetMode = "main";
   function currentTargetMode() {
-    const value = targetModeSelect?.value;
-    return value === "fork" || value === "subagent" ? value : "main";
+    return targetMode === "fork" || targetMode === "subagent" ? targetMode : "main";
+  }
+  function setTargetMode(mode) {
+    targetMode = mode === "fork" || mode === "subagent" ? mode : "main";
+    if (addSplit)
+      addSplit.dataset.mode = targetMode;
+    if (modePill)
+      modePill.textContent = MODE_LABEL[targetMode];
+    for (const option of modeOptions) {
+      const on = option.dataset.mode === targetMode;
+      option.setAttribute("aria-checked", on ? "true" : "false");
+    }
+  }
+  function closeModeMenu() {
+    if (!modeMenu || !modeToggle)
+      return;
+    modeMenu.dataset.open = "false";
+    modeMenu.hidden = true;
+    modeToggle.setAttribute("aria-expanded", "false");
+  }
+  function openModeMenu() {
+    if (!modeMenu || !modeToggle || modeToggle.disabled)
+      return;
+    modeMenu.hidden = false;
+    modeMenu.dataset.open = "true";
+    modeToggle.setAttribute("aria-expanded", "true");
+  }
+  function toggleModeMenu() {
+    if (modeMenu?.dataset.open === "true")
+      closeModeMenu();
+    else
+      openModeMenu();
   }
   function resetTargetMode() {
-    if (targetModeSelect)
-      targetModeSelect.value = "main";
+    setTargetMode("main");
+    closeModeMenu();
   }
+  function setAddControlsDisabled(disabled) {
+    add.disabled = disabled;
+    if (modeToggle)
+      modeToggle.disabled = disabled;
+    if (addSplit)
+      addSplit.classList.toggle("is-disabled", disabled);
+    if (disabled)
+      closeModeMenu();
+  }
+  modeToggle?.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleModeMenu();
+  });
+  for (const option of modeOptions) {
+    option.addEventListener("click", (event) => {
+      event.preventDefault();
+      setTargetMode(option.dataset.mode);
+      closeModeMenu();
+    });
+  }
+  document.addEventListener("pointerdown", (event) => {
+    if (!modeMenu || modeMenu.dataset.open !== "true")
+      return;
+    if (addSplit?.contains(event.target))
+      return;
+    closeModeMenu();
+  }, true);
   const previousFocus = document.activeElement;
   document.documentElement.appendChild(root);
 
@@ -590,10 +742,8 @@
     pick = null;
     comment.value = "";
     showError("");
-    add.disabled = true;
+    setAddControlsDisabled(true);
     resetTargetMode();
-    if (targetModeSelect)
-      targetModeSelect.disabled = false;
     composer.hidden = true;
     toolbar.hidden = false;
     setFree(false);
@@ -623,11 +773,12 @@
       return;
     saving = true;
     cancel.disabled = true;
-    add.disabled = true;
-    if (targetModeSelect)
-      targetModeSelect.disabled = true;
-    add.firstElementChild.textContent = "Adding…";
-    add.lastElementChild.hidden = true;
+    setAddControlsDisabled(true);
+    const addLabel = add.querySelector(".add-label");
+    const addShortcut = add.querySelector(".shortcut");
+    if (addLabel) addLabel.textContent = "Adding…";
+    if (addShortcut) addShortcut.hidden = true;
+    if (modePill) modePill.hidden = true;
     comment.readOnly = true;
     showError("");
     try {
@@ -653,11 +804,10 @@
     } finally {
       saving = false;
       cancel.disabled = false;
-      add.disabled = !comment.value.trim();
-      if (targetModeSelect)
-        targetModeSelect.disabled = false;
-      add.firstElementChild.textContent = "Add";
-      add.lastElementChild.hidden = false;
+      setAddControlsDisabled(!comment.value.trim());
+      if (addLabel) addLabel.textContent = "Add";
+      if (addShortcut) addShortcut.hidden = false;
+      if (modePill) modePill.hidden = false;
       comment.readOnly = false;
       if (lockedRect)
         comment.focus({ preventScroll: true });
@@ -779,9 +929,7 @@
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);
   comment.addEventListener("input", () => {
-    add.disabled = saving || !comment.value.trim();
-    if (targetModeSelect)
-      targetModeSelect.disabled = saving;
+    setAddControlsDisabled(saving || !comment.value.trim());
     placeComposer();
   });
   comment.addEventListener("keydown", (event) => {
