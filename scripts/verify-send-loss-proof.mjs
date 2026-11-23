@@ -85,9 +85,10 @@ await new Promise((r) => setTimeout(r, 20));
 const { annotationQueues, claimedTabs, createAnnotationQueueStore } = sandbox;
 assert.equal(typeof sandbox.sendQueuedAnnotations, "function", "sendQueuedAnnotations is defined");
 
-function seedEntry(tabId, comment) {
+function seedEntry(tabId, comment, extra = {}) {
   return annotationQueues.add(scopeOf(tabId), {
     comment,
+    ...extra,
     page: { url: "https://example.com/", title: "Example" },
     element: { selector: "#x", tag: "div", role: null, text: "hi", className: "a b" },
     viewport: null,
@@ -353,6 +354,27 @@ function historyJson(tabId) {
   assert.equal(res.sent, 0, "10: nothing sent for session B");
   assert.equal(annotationQueues.list("sess-a").length, 1, "10: session A queue untouched by B's send");
   console.log("PASS 10: queue + history are scoped per session");
+}
+
+{
+  const tab = 111;
+  setClaim(tab, "sess-target-mode");
+  const forkId = await seedEntry(tab, "fork me", { targetMode: "fork" });
+  const legacyId = await seedEntry(tab, "legacy");
+  const junkId = await seedEntry(tab, "junk mode", { targetMode: "nope" });
+  const rows = annotationQueues.list(scopeOf(tab));
+  const fork = rows.find((e) => e.id === forkId);
+  const legacy = rows.find((e) => e.id === legacyId);
+  const junk = rows.find((e) => e.id === junkId);
+  assert.equal(fork?.targetMode, "fork", "11: fork targetMode stored");
+  assert.equal(legacy?.targetMode, "main", "11: missing targetMode defaults to main");
+  assert.equal(junk?.targetMode, "main", "11: invalid targetMode coerced to main");
+  assert.equal(typeof sandbox.normalizeTargetMode, "function", "11: normalizeTargetMode exported");
+  assert.equal(sandbox.normalizeTargetMode("subagent"), "subagent", "11: subagent kept");
+  assert.equal(sandbox.normalizeTargetMode(undefined), "main", "11: undefined -> main");
+  const summary = sandbox.toQueueSummary(fork);
+  assert.equal(summary.targetMode, "fork", "11: summary exposes targetMode");
+  console.log("PASS 11: queue targetMode stored, defaulted, and summarized");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

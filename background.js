@@ -53,11 +53,15 @@ function broadcastPanelChanged() {
       result.catch(() => {});
   } catch {}
 }
+function normalizeTargetMode(value) {
+  return value === "fork" || value === "subagent" ? value : "main";
+}
 function toQueueSummary(entry) {
   const element = entry?.element || null;
   return {
     id: entry?.id,
     comment: entry?.comment,
+    targetMode: normalizeTargetMode(entry?.targetMode),
     tag: element?.tag,
     selector: element?.selector,
     page: entry?.page ? { url: entry.page.url || "", title: entry.page.title || "" } : null,
@@ -1392,6 +1396,7 @@ async function submitPanelAnnotation(tabId, message) {
     try {
       await annotationQueues.add(scope, {
         comment,
+        targetMode: normalizeTargetMode(message.targetMode),
         page: session.page,
         element: session.element,
         viewport: session.viewport,
@@ -1647,6 +1652,7 @@ function createAnnotationQueueStore() {
     return {
       id: typeof entry.id === "string" && entry.id ? entry.id : crypto.randomUUID(),
       comment,
+      targetMode: normalizeTargetMode(entry.targetMode),
       element: entry.element || null,
       viewport: entry.viewport || null,
       page: entry.page || null,
@@ -1666,6 +1672,7 @@ function createAnnotationQueueStore() {
     return {
       id: typeof raw.id === "string" && raw.id ? raw.id : undefined,
       comment: typeof raw.comment === "string" ? raw.comment : "",
+      targetMode: normalizeTargetMode(raw.targetMode),
       tag: typeof raw.tag === "string" ? raw.tag : rawElement && typeof rawElement.tag === "string" ? rawElement.tag : undefined,
       selector: typeof raw.selector === "string" ? raw.selector : rawElement && typeof rawElement.selector === "string" ? rawElement.selector : undefined,
       page: rawPage ? { url: typeof rawPage.url === "string" ? rawPage.url : "", title: typeof rawPage.title === "string" ? rawPage.title : "" } : null,
@@ -2519,6 +2526,7 @@ async function startAnnotationMode(tabOverride) {
     try {
       await annotationQueues.add(claim.sessionId, {
         comment: picked.comment || "",
+        targetMode: normalizeTargetMode(picked.targetMode),
         page: {
           url: tab.url || "",
           title: tab.title || ""
