@@ -353,3 +353,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - 1.7.9: Remove black circle background. Icons are transparent with dark
   crosshair only (readable without a filled badge).
 - 1.7.10: Transparent icons with white crosshair only (user preference).
+- 1.7.11: Stop putting ✓/●/! badges on the toolbar action icon. Title tooltip
+  still reflects activity; logo stays clean.
