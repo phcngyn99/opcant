@@ -331,3 +331,6 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - Content is its own grid: comment/edit on top, tag meta under it.
 - CSS is a 3-column grid (`52px 1fr 28px`) so columns align across rows.
 - Version 1.6.8.
+- 1.6.9: queue × always visible, vertically centered with shot/content; no
+  row hover wash; dismiss buttons have transparent background and only the
+  × glyph turns red on hover (queue + sent).
