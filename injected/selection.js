@@ -233,8 +233,30 @@
     if (area === "local" && changes.theme)
       setTheme(changes.theme.newValue);
   }
-  chrome.storage.local.get("theme").then(({ theme }) => setTheme(theme)).catch(() => {});
-  chrome.storage.onChanged.addListener(onThemeChanged);
+  function extensionAlive() {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+  function extensionGone(error) {
+    const message = error?.message || String(error || "");
+    return /Extension context invalidated|Receiving end does not exist|message port closed/i.test(message);
+  }
+  function runtimeSend(payload) {
+    if (!extensionAlive())
+      return Promise.reject(new Error("Extension reloaded. Refresh this page and try again."));
+    try {
+      return chrome.runtime.sendMessage(payload);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+  try {
+    chrome.storage.local.get("theme").then(({ theme }) => setTheme(theme)).catch(() => {});
+    chrome.storage.onChanged.addListener(onThemeChanged);
+  } catch {}
 
   const ROLE_BY_TAG = {
     A: "link",
@@ -460,8 +482,14 @@
     pick = requestPick(element);
   }
   function requestPick(element, reposition = false) {
-    return chrome.runtime.sendMessage({ type: "selection_pick", element, reposition, viewport: describeViewport() })
-      .catch(() => ({ ok: false, error: "Annotation mode ended. Reopen it to try again." }));
+    return runtimeSend({ type: "selection_pick", element, reposition, viewport: describeViewport() })
+      .catch((error) => {
+        if (extensionGone(error) || !extensionAlive()) {
+          cleanup();
+          return { ok: false, error: "Extension reloaded. Refresh this page and try again." };
+        }
+        return { ok: false, error: "Annotation mode ended. Reopen it to try again." };
+      });
   }
   function reset() {
     lockedRect = null;
@@ -480,10 +508,14 @@
       return;
     const currentPick = pick;
     try {
-      const response = await chrome.runtime.sendMessage({ type: "panel_reselect_element" });
+      const response = await runtimeSend({ type: "panel_reselect_element" });
       if (!response?.ok && currentPick === pick)
         showError(response?.error || "Could not clear the selection.");
-    } catch {
+    } catch (error) {
+      if (extensionGone(error) || !extensionAlive()) {
+        cleanup();
+        return;
+      }
       if (currentPick === pick)
         showError("Could not clear the selection.");
     }
@@ -503,7 +535,7 @@
       const selected = await pick;
       if (!selected?.ok)
         throw new Error(selected?.error || "Could not select this target.");
-      const response = await chrome.runtime.sendMessage({
+      const response = await runtimeSend({
         type: "panel_submit_annotation",
         comment: comment.value
       });
@@ -513,6 +545,10 @@
       clearTimeout(feedbackTimer);
       feedbackTimer = setTimeout(() => { if (hint.textContent === "Added") hint.textContent = ""; }, 1800);
     } catch (error) {
+      if (extensionGone(error) || !extensionAlive()) {
+        cleanup();
+        return;
+      }
       showError(error.message);
     } finally {
       saving = false;
@@ -612,9 +648,9 @@
   }
   function exit() {
     cleanup();
-    try {
-      chrome.runtime.sendMessage({ type: "selection_cancel" }).catch(() => {});
-    } catch {}
+    if (!extensionAlive())
+      return;
+    runtimeSend({ type: "selection_cancel" }).catch(() => {});
   }
 
   surface.addEventListener("pointerdown", onPointerDown);
@@ -646,7 +682,11 @@
     event.preventDefault();
     composer.requestSubmit();
   });
-  chrome.runtime.onMessage.addListener(onMessage);
+  try {
+    chrome.runtime.onMessage.addListener(onMessage);
+  } catch {
+    cleanup();
+  }
   document.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("focusin", onFocus, true);
   window.addEventListener("scroll", onScroll, true);
