@@ -227,15 +227,15 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 2.75rem;
-        padding: 2px 8px;
+        min-width: 0;
+        padding: 1px 6px;
         border-radius: 999px;
-        background: color-mix(in srgb, var(--color-on-accent) 18%, transparent);
+        background: color-mix(in srgb, var(--color-on-accent) 16%, transparent);
         color: inherit;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: var(--font-weight-semibold, 600);
-        letter-spacing: 0.02em;
-        line-height: 1.2;
+        letter-spacing: 0.04em;
+        line-height: 1.15;
         text-transform: uppercase;
       }
       .add-split.is-disabled .add-mode-pill {
@@ -245,7 +245,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 30px;
+        width: 28px;
         min-height: 32px;
         padding: 0;
         border: 0;
@@ -258,18 +258,18 @@
         background: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
       }
       .add-mode-toggle:disabled { cursor: default; opacity: 0.7; }
-      .add-mode-toggle svg { width: 14px; height: 14px; display: block; }
+      .add-mode-toggle svg { width: 12px; height: 12px; display: block; }
       .add-mode-menu {
         position: absolute;
         right: 0;
         bottom: calc(100% + 6px);
-        z-index: 5;
-        min-width: 120px;
+        z-index: 20;
+        min-width: 104px;
         padding: 4px;
         border-radius: var(--radius-element);
-        background: var(--color-background-surface);
-        color: var(--color-text);
-        box-shadow: 0 0 0 1px var(--color-border-emphasized), var(--shadow-med, 0 8px 24px color-mix(in srgb, #000 24%, transparent));
+        background: var(--color-icon-orange);
+        color: var(--color-on-accent);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-icon-orange) 70%, transparent), var(--shadow-med);
         display: none;
       }
       .add-mode-menu[data-open="true"] { display: grid; gap: 2px; }
@@ -282,18 +282,19 @@
         border: 0;
         border-radius: calc(var(--radius-element) - 2px);
         background: transparent;
-        color: inherit;
-        padding: 8px 10px;
+        color: var(--color-on-accent);
+        padding: 7px 10px;
         font: inherit;
+        font-size: 12px;
         font-weight: var(--font-weight-semibold, 600);
         text-align: left;
         cursor: pointer;
       }
       .add-mode-option:hover,
       .add-mode-option[aria-checked="true"] {
-        background: var(--color-background-muted);
+        background: color-mix(in srgb, var(--color-on-accent) 16%, transparent);
       }
-      .add-mode-option .check { width: 14px; opacity: 0; }
+      .add-mode-option .check { width: 12px; opacity: 0; color: var(--color-on-accent); }
       .add-mode-option[aria-checked="true"] .check { opacity: 1; }
       .cancel svg { display: block; width: 16px; height: 16px; }
       button:disabled { color: var(--color-text-secondary); background: var(--color-background-muted); cursor: default; }
@@ -326,7 +327,6 @@
           <div class="add-split is-disabled" data-mode="main">
             <button type="submit" title="Add annotation (Enter)" disabled>
               <span class="add-label">Add</span>
-              <kbd class="shortcut" aria-hidden="true">↵</kbd>
               <span class="add-mode-pill" data-role="mode-pill">Main</span>
             </button>
             <button type="button" class="add-mode-toggle" aria-label="Choose annotation target" aria-haspopup="menu" aria-expanded="false" title="Choose target" disabled>
@@ -429,22 +429,47 @@
     if (disabled)
       closeModeMenu();
   }
+  function eventPath(event) {
+    if (typeof event.composedPath === "function")
+      return event.composedPath();
+    return event.target ? [event.target] : [];
+  }
+  modeToggle?.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
   modeToggle?.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
     toggleModeMenu();
   });
   for (const option of modeOptions) {
+    option.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
     option.addEventListener("click", (event) => {
       event.preventDefault();
+      event.stopPropagation();
       setTargetMode(option.dataset.mode);
       closeModeMenu();
     });
   }
+  // Capture on the shadow root. document captures see the host only, so a page-
+  // level listener would treat every open-menu click as "outside" and close it.
+  ui.addEventListener("pointerdown", (event) => {
+    if (!modeMenu || modeMenu.dataset.open !== "true")
+      return;
+    const path = eventPath(event);
+    if (path.includes(addSplit) || path.includes(modeMenu) || path.includes(modeToggle))
+      return;
+    closeModeMenu();
+  }, true);
   document.addEventListener("pointerdown", (event) => {
     if (!modeMenu || modeMenu.dataset.open !== "true")
       return;
-    if (addSplit?.contains(event.target))
+    const path = eventPath(event);
+    if (path.includes(root) || path.includes(ui) || path.includes(addSplit))
       return;
     closeModeMenu();
   }, true);
@@ -775,9 +800,7 @@
     cancel.disabled = true;
     setAddControlsDisabled(true);
     const addLabel = add.querySelector(".add-label");
-    const addShortcut = add.querySelector(".shortcut");
     if (addLabel) addLabel.textContent = "Adding…";
-    if (addShortcut) addShortcut.hidden = true;
     if (modePill) modePill.hidden = true;
     comment.readOnly = true;
     showError("");
@@ -806,7 +829,6 @@
       cancel.disabled = false;
       setAddControlsDisabled(!comment.value.trim());
       if (addLabel) addLabel.textContent = "Add";
-      if (addShortcut) addShortcut.hidden = false;
       if (modePill) modePill.hidden = false;
       comment.readOnly = false;
       if (lockedRect)
