@@ -81,6 +81,9 @@ Menus and controls:
   also uses text **Done**.
 - Click a **In progress** row to expand image + full prompt. Collapsed row shows the
   prompt with ellipsis. **×** clears that send record.
+- **Done** holds a sent batch after every target chat reports completion. Use
+  the pencil to edit one prompt, then **Resend** sends it with its original
+  screenshot. **Esc** or **Cancel** closes the edit.
 - Dark is the default. The theme button switches the panel and page controls
   between light and dark.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts

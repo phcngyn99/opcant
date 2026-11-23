@@ -231,6 +231,8 @@ function historyJson(tabId) {
   const hist = annotationQueues.listHistory(scopeOf(tab));
   assert.equal(hist[0].status, "sent", "4: history status sent");
   assert.equal(hist[0].sentCount, 2, "4: history sentCount");
+  assert.equal(hist[0].targetSessionIds?.[0], "sess-104", "4: sent history tracks the resolved main target");
+  assert.equal(hist[0].completedAt, null, "4: send delivery alone does not mark task done");
   console.log("PASS 4: full success drains queue and logs a sent attempt");
 }
 

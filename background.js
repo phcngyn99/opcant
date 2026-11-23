@@ -1465,6 +1465,7 @@ async function pollAgentActivity(claimedTabs) {
     if (!claim?.baseUrl || !claim?.sessionId)
       return;
     const activity = await fetchClaimActivity(claim, tabId);
+    await reconcileSentHistory(claim.sessionId, claim);
     if (!activity?.state)
       return;
     const key = `${tabId}|${claim.baseUrl}|${claim.sessionId}`;
@@ -1619,6 +1620,115 @@ function createClaimsStore() {
 }
 
 var MAX_SEND_HISTORY_PER_TAB = 20;
+function createDoneReplayStore() {
+  let databasePromise = null;
+  function database() {
+    if (databasePromise)
+      return databasePromise;
+    databasePromise = new Promise((resolve, reject) => {
+      if (!globalThis.indexedDB) {
+        reject(new Error("Screenshot replay storage is unavailable"));
+        return;
+      }
+      const request = globalThis.indexedDB.open("opcant-done-replay", 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains("screenshots"))
+          db.createObjectStore("screenshots");
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open screenshot replay storage"));
+    });
+    return databasePromise;
+  }
+  function requestValue(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Screenshot replay storage failed"));
+    });
+  }
+  function transactionDone(transaction) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error || new Error("Screenshot replay storage aborted"));
+      transaction.onerror = () => reject(transaction.error || new Error("Screenshot replay storage failed"));
+    });
+  }
+  function key(scope, attemptId, entryId) {
+    return JSON.stringify([scope, attemptId, entryId]);
+  }
+  return {
+    async save(scope, attemptId, entryId, dataUrl) {
+      const db = await database();
+      const transaction = db.transaction("screenshots", "readwrite");
+      const done = transactionDone(transaction);
+      const storage = transaction.objectStore("screenshots");
+      const id = key(scope, attemptId, entryId);
+      await requestValue(storage.put({ scope, attemptId, entryId, dataUrl }, id));
+      await done;
+    },
+    async load(scope, attemptId, entryId) {
+      const db = await database();
+      const transaction = db.transaction("screenshots", "readonly");
+      const done = transactionDone(transaction);
+      const result = await requestValue(transaction.objectStore("screenshots").get(key(scope, attemptId, entryId)));
+      await done;
+      return typeof result?.dataUrl === "string" ? result.dataUrl : null;
+    },
+    async deleteAttempt(scope, attemptId) {
+      const db = await database();
+      const transaction = db.transaction("screenshots", "readwrite");
+      const done = transactionDone(transaction);
+      const storage = transaction.objectStore("screenshots");
+      const rows = await requestValue(storage.getAll());
+      for (const row of rows || []) {
+        if (row?.scope === scope && row?.attemptId === attemptId)
+          await requestValue(storage.delete(key(scope, attemptId, row.entryId)));
+      }
+      await done;
+    },
+    async deleteScope(scope) {
+      const db = await database();
+      const transaction = db.transaction("screenshots", "readwrite");
+      const done = transactionDone(transaction);
+      const storage = transaction.objectStore("screenshots");
+      const rows = await requestValue(storage.getAll());
+      for (const row of rows || []) {
+        if (row?.scope === scope)
+          await requestValue(storage.delete(key(scope, row.attemptId, row.entryId)));
+      }
+      await done;
+    }
+  };
+}
+var doneReplayStore = createDoneReplayStore();
+function reconcileHistoryRecords(records, activities = {}) {
+  return (Array.isArray(records) ? records : []).map((record) => {
+    const targetSessionIds = Array.isArray(record?.targetSessionIds)
+      ? [...new Set(record.targetSessionIds.filter((id) => typeof id === "string" && id))]
+      : [];
+    if (record?.status !== "sent" || !targetSessionIds.length || record.completedAt)
+      return record;
+    const executionStates = { ...(record.executionStates || {}) };
+    for (const sessionId of targetSessionIds) {
+      if (["failed", "cancelled"].includes(executionStates[sessionId]?.state))
+        continue;
+      const activity = activities[sessionId];
+      const updatedAt = typeof activity?.updatedAt === "number" ? activity.updatedAt : Date.parse(activity?.updatedAt || "");
+      const sentAt = Number(record.timestamp) || 0;
+      if (!activity?.state || !Number.isFinite(updatedAt) || updatedAt < sentAt)
+        continue;
+      executionStates[sessionId] = { state: activity.state, updatedAt };
+    }
+    const allDone = targetSessionIds.every((sessionId) => executionStates[sessionId]?.state === "done");
+    const completionTimes = targetSessionIds.map((sessionId) => executionStates[sessionId]?.updatedAt || 0);
+    return {
+      ...record,
+      executionStates,
+      completedAt: allDone ? Math.max(...completionTimes) : null
+    };
+  });
+}
 function nextSendAttemptId() {
   try {
     return crypto.randomUUID();
@@ -1705,6 +1815,18 @@ function createAnnotationQueueStore() {
     const status = record.status === "sent" || record.status === "partial" || record.status === "failed" ? record.status : "failed";
     const entryIds = Array.isArray(record.entryIds) ? record.entryIds.filter((id) => typeof id === "string" && id) : [];
     const snapshots = Array.isArray(record.snapshots) ? record.snapshots.map(normalizeHistorySnapshot).filter(Boolean) : [];
+    const targetSessionIds = Array.isArray(record.targetSessionIds)
+      ? [...new Set(record.targetSessionIds.filter((id) => typeof id === "string" && id))]
+      : [];
+    const executionStates = {};
+    if (record.executionStates && typeof record.executionStates === "object") {
+      for (const [sessionId, activity] of Object.entries(record.executionStates)) {
+        if (!targetSessionIds.includes(sessionId) || !activity || typeof activity.state !== "string")
+          continue;
+        const updatedAt = typeof activity.updatedAt === "number" ? activity.updatedAt : Date.parse(activity.updatedAt || "");
+        executionStates[sessionId] = { state: activity.state, updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0 };
+      }
+    }
     return {
       attemptId: typeof record.attemptId === "string" && record.attemptId ? record.attemptId : nextSendAttemptId(),
       timestamp: Number.isFinite(record.timestamp) ? record.timestamp : Date.now(),
@@ -1713,7 +1835,10 @@ function createAnnotationQueueStore() {
       totalCount: Number.isFinite(record.totalCount) && record.totalCount >= 0 ? Math.floor(record.totalCount) : entryIds.length,
       error: typeof record.error === "string" ? record.error : "",
       entryIds,
-      snapshots
+      snapshots,
+      targetSessionIds,
+      executionStates,
+      completedAt: Number.isFinite(record.completedAt) ? record.completedAt : null
     };
   }
   function normalizeInFlight(snapshot) {
@@ -1737,6 +1862,9 @@ function createAnnotationQueueStore() {
     list.unshift(normalized);
     sendHistory.set(tabId, list.slice(0, MAX_SEND_HISTORY_PER_TAB));
     return normalized;
+  }
+  async function deleteReplayAttempts(scope, attemptIds) {
+    await Promise.all((attemptIds || []).map((attemptId) => doneReplayStore.deleteAttempt(scope, attemptId).catch(() => {})));
   }
   return {
     async restore() {
@@ -1884,11 +2012,24 @@ function createAnnotationQueueStore() {
       const list = sendHistory.get(tabId);
       return list ? list.slice() : [];
     },
+    async reconcileHistory(tabId, activities) {
+      if (tabId == null)
+        return [];
+      const list = sendHistory.get(tabId) || [];
+      const next = reconcileHistoryRecords(list, activities);
+      if (JSON.stringify(list) !== JSON.stringify(next)) {
+        sendHistory.set(tabId, next);
+        await save();
+      }
+      return next.slice();
+    },
     async clearHistory(tabId) {
       if (tabId == null || !sendHistory.has(tabId))
         return false;
+      const attemptIds = sendHistory.get(tabId).map((record) => record.attemptId);
       sendHistory.delete(tabId);
       await save();
+      await deleteReplayAttempts(tabId, attemptIds);
       return true;
     },
     async removeHistoryAttempt(tabId, attemptId) {
@@ -1903,13 +2044,17 @@ function createAnnotationQueueStore() {
       else
         sendHistory.delete(tabId);
       await save();
+      await deleteReplayAttempts(tabId, [attemptId]);
       return true;
     },
     async recordAttempt(tabId, record) {
       if (tabId == null)
         return null;
+      const previous = sendHistory.get(tabId) || [];
       const stored = pushHistoryRecord(tabId, record);
       await save();
+      const retained = new Set((sendHistory.get(tabId) || []).map((item) => item.attemptId));
+      await deleteReplayAttempts(tabId, previous.filter((item) => !retained.has(item.attemptId)).map((item) => item.attemptId));
       return stored;
     },
     getInFlight(tabId) {
@@ -1968,6 +2113,8 @@ var MESSAGE_TYPE = {
   PANEL_VISIBILITY: "panel_visibility",
   CLEAR_HISTORY: "clear_history",
   QUEUE_SHOTS: "queue_shots",
+  DONE_SHOTS: "done_shots",
+  RESEND_DONE: "resend_done_annotation",
   UPDATE_QUEUE: "update_queue",
   PANEL_PERMISSIONS: "panel_permissions",
   PANEL_PERMISSION_REPLY: "panel_permission_reply",
@@ -2074,6 +2221,14 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
     return { ok: true, sent: 0 };
   const attemptId = nextSendAttemptId();
   const timestamp = Date.now();
+  try {
+    for (const entry of entries) {
+      if (entry?.screenshot?.dataUrl && entry.id)
+        await doneReplayStore.save(scope, attemptId, entry.id, entry.screenshot.dataUrl);
+    }
+  } catch {
+    await doneReplayStore.deleteAttempt(scope, attemptId).catch(() => {});
+  }
   await annotationQueues.setInFlight(scope, {
     attemptId,
     timestamp,
@@ -2149,6 +2304,8 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
       totalCount: entries.length,
       error: "",
       entryIds: entries.map((entry) => entry.id),
+      targetSessionIds: [...new Set([targets.main, targets.subagent].filter(Boolean))],
+      executionStates: {},
       snapshots: entries.map(toQueueSummary)
     };
     await annotationQueues.recordAttempt(scope, record);
@@ -2181,6 +2338,64 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
     throw error;
   }
 }
+async function resendDoneAnnotation(tab, attemptId, entryId, comment) {
+  const claim = claimedTabs.get(tab?.id);
+  if (!claim?.baseUrl || !claim?.sessionId)
+    throw new Error("Tab is not connected to an OpenCode instance");
+  const scope = claim.sessionId;
+  const record = annotationQueues.listHistory(scope).find((item) => item.attemptId === attemptId && item.completedAt);
+  const snapshot = record?.snapshots?.find((item) => item.id === entryId);
+  if (!snapshot)
+    throw new Error("Completed annotation is no longer available");
+  const dataUrl = await doneReplayStore.load(scope, attemptId, entryId);
+  if (!dataUrl)
+    throw new Error("Original screenshot is unavailable");
+  const targetMode = normalizeTargetMode(snapshot.targetMode);
+  const sessionId = targetMode === "subagent" ? await ensureSendTarget(claim, "subagent") : claim.sessionId;
+  if (!sessionId)
+    throw new Error("Sub target is not available");
+  if (targetMode === "subagent")
+    rememberTrackedSession(tab.id, sessionId);
+  const nextAttemptId = nextSendAttemptId();
+  const timestamp = Date.now();
+  const screenshot = {
+    mime: dataUrl.match(/^data:([^;,]+)/)?.[1] || "image/png",
+    dataUrl
+  };
+  const prompt = typeof comment === "string" ? comment : snapshot.comment;
+  const annotation = {
+    comment: prompt,
+    page: snapshot.page,
+    element: snapshot.element,
+    viewport: snapshot.viewport,
+    screenshot
+  };
+  try {
+    await doneReplayStore.save(scope, nextAttemptId, entryId, dataUrl);
+    await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId, claim));
+    await postJson(claim.baseUrl, "/annotation", {
+      ...claimRequestBody(tab.id, claim.sessionId, claim),
+      sessionId,
+      annotation
+    });
+    const history = await annotationQueues.recordAttempt(scope, {
+      attemptId: nextAttemptId,
+      timestamp,
+      status: "sent",
+      sentCount: 1,
+      totalCount: 1,
+      error: "",
+      entryIds: [entryId],
+      targetSessionIds: [sessionId],
+      executionStates: {},
+      snapshots: [{ ...snapshot, comment: prompt, hasScreenshot: true }]
+    });
+    return { ok: true, sent: 1, history };
+  } catch (error) {
+    await doneReplayStore.deleteAttempt(scope, nextAttemptId).catch(() => {});
+    throw error;
+  }
+}
 async function fetchClaimActivity(claim, tabId) {
   if (!claim?.baseUrl || !claim?.sessionId)
     return null;
@@ -2197,6 +2412,7 @@ async function fetchClaimActivity(claim, tabId) {
     return {
       state: activity.state,
       since: activity.since,
+      updatedAt: activity.updatedAt,
       detail: activity.detail || null,
       sessionId: activity.sessionId || claim.sessionId,
       activities: Array.isArray(payload?.activities) ? payload.activities : null,
@@ -2204,6 +2420,40 @@ async function fetchClaimActivity(claim, tabId) {
   } catch {
     return null;
   }
+}
+async function fetchSessionActivity(claim, sessionId) {
+  if (!claim?.baseUrl || typeof sessionId !== "string" || !sessionId)
+    return null;
+  const url = `${claim.baseUrl}/activity?sessionId=${encodeURIComponent(sessionId)}`;
+  try {
+    const response = await fetchJson(url, { timeoutMs: 800, throwOnHttp: false });
+    const activity = response?.payload?.activity;
+    if (!activity?.state)
+      return null;
+    return { state: activity.state, updatedAt: activity.updatedAt || activity.since || null };
+  } catch {
+    return null;
+  }
+}
+async function reconcileSentHistory(scope, claim) {
+  if (!scope || !claim?.baseUrl)
+    return [];
+  const history = annotationQueues.listHistory(scope);
+  const targetSessionIds = new Set;
+  for (const record of history) {
+    if (record?.status !== "sent" || record.completedAt)
+      continue;
+    for (const sessionId of record.targetSessionIds || []) {
+      const state = record.executionStates?.[sessionId]?.state;
+      if (state !== "done" && state !== "failed" && state !== "cancelled")
+        targetSessionIds.add(sessionId);
+    }
+  }
+  if (!targetSessionIds.size)
+    return history;
+  const entries = await Promise.all([...targetSessionIds].map(async (sessionId) => [sessionId, await fetchSessionActivity(claim, sessionId)]));
+  const activities = Object.fromEntries(entries.filter(([, activity]) => activity));
+  return annotationQueues.reconcileHistory(scope, activities);
 }
 
 async function runMessageAction(message, tab, sender) {
@@ -2245,6 +2495,29 @@ async function runMessageAction(message, tab, sender) {
     }
     return { ok: true, shots };
   }
+  if (message.type === "done_shots") {
+    if (tab?.id === undefined)
+      throw new Error("No active tab found");
+    const scope = queueScopeForTab(tab.id);
+    const attemptId = typeof message.attemptId === "string" ? message.attemptId : "";
+    const record = scope ? annotationQueues.listHistory(scope).find((item) => item.attemptId === attemptId && item.completedAt) : null;
+    const shots = {};
+    for (const entry of record?.snapshots || []) {
+      if (!entry?.id || !entry.hasScreenshot)
+        continue;
+      const screenshot = await doneReplayStore.load(scope, attemptId, entry.id).catch(() => null);
+      if (screenshot)
+        shots[entry.id] = screenshot;
+    }
+    return { ok: true, shots };
+  }
+  if (message.type === "resend_done_annotation") {
+    if (tab?.id === undefined)
+      throw new Error("No active tab found");
+    if (typeof message.attemptId !== "string" || typeof message.entryId !== "string")
+      throw new Error("attemptId and entryId are required");
+    return await resendDoneAnnotation(tab, message.attemptId, message.entryId, message.comment);
+  }
   if (message.type === "clear_history") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");
@@ -2267,6 +2540,9 @@ async function runMessageAction(message, tab, sender) {
     const claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
     const scope = queueScopeForTab(tabId);
     const activity = await fetchClaimActivity(claim, tabId);
+    if (scope)
+      await reconcileSentHistory(scope, claim);
+    const records = scope ? annotationQueues.listHistory(scope) : [];
     const selection = selectionSessions.get(tabId);
     return {
       ok: true,
@@ -2274,7 +2550,8 @@ async function runMessageAction(message, tab, sender) {
       claim,
       activity,
       queue: scope ? annotationQueues.list(scope).map(toQueueSummary) : [],
-      history: scope ? annotationQueues.listHistory(scope) : [],
+      history: records.filter((record) => !record.completedAt),
+      done: records.filter((record) => !!record.completedAt),
       inFlight: scope ? annotationQueues.getInFlight(scope) : null,
       selection: selection ? {
         phase: selection.phase,

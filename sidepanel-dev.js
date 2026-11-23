@@ -40,6 +40,7 @@
     activity: null,
     queue: [],
     history: [],
+    done: [],
     selection: null,
     settingsOpen: false
   };
@@ -57,6 +58,15 @@
     };
   }
   fakeState.activity = makeActivity(params.get("activity") || "working");
+  if (params.get("activity") === "done") {
+    fakeState.done = [{
+      attemptId: "dev-done-1",
+      timestamp: Date.now() - 3600000,
+      status: "sent",
+      totalCount: 1,
+      snapshots: [{ id: "dev-done-entry", comment: "The pricing card jumps when billing changes. Keep its height fixed.", tag: "section", selector: "#pricing .pricing-grid", targetMode: "main" }]
+    }];
+  }
   window.__panelActivity = (stateName, age) => {
     fakeState.activity = makeActivity(stateName, age);
     listeners.forEach((fn) => fn({ type: "panel_state_changed" }));
@@ -64,6 +74,11 @@
 
   const responses = {
     panel_get_state: () => fakeState,
+    done_shots: () => ({
+      ok: true,
+      shots: { "dev-done-entry": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='44'%3E%3Crect width='180' height='44' fill='%23262626'/%3E%3Ctext x='90' y='27' fill='white' text-anchor='middle'%3EOriginal screenshot%3C/text%3E%3C/svg%3E" }
+    }),
+    resend_done_annotation: () => ({ ok: true }),
     update_queue: (message) => {
       const entry = (fakeState.queue || []).find((q) => q.id === message?.id);
       if (entry)

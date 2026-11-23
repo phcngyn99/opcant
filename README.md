@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.8.12**.
+Current extension version: **1.8.13**.
 
 ## Install
 
@@ -56,6 +56,9 @@ The extension cannot start OpenCode itself.
    row is Sub, then delivers.
 6. **In progress** stays visible. Collapsed row shows the prompt with ellipsis;
    expand for image + full prompt.
+7. **Done** keeps each sent batch until all target sessions report completion.
+   Edit a completed prompt with the pencil, then resend it with its original
+   screenshot.
 
 While picking, the panel shows a centered **Done** button. Composer and mode
 menu clamp to the viewport on small screens. To do and In progress have
