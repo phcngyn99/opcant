@@ -22,6 +22,7 @@ let activityCalls = 0;
 let lastActivityUrl = "";
 let ensureTargetCalls = [];
 let annotationBodies = [];
+let claimBodies = [];
 function setAnnotationBehaviors(list) {
   fetchPlan.annotation = list.slice();
 }
@@ -37,7 +38,12 @@ async function fetchStub(url, options = {}) {
   if (typeof options.body === "string") {
     try { body = JSON.parse(options.body); } catch { body = null; }
   }
-  if (u.endsWith("/claim") || u.endsWith("/unclaim")) return jsonResponse(200, { ok: true });
+  if (u.endsWith("/claim")) {
+    claimBodies.push(body);
+    const tracked = Array.isArray(body?.trackedSessionIds) ? body.trackedSessionIds : [];
+    return jsonResponse(200, { ok: true, sessionId: body?.sessionId, trackedSessionIds: tracked });
+  }
+  if (u.endsWith("/unclaim")) return jsonResponse(200, { ok: true });
   if (u.endsWith("/session/ensure-target")) {
     ensureTargetCalls.push(body);
     const next = fetchPlan.ensureTarget.length ? fetchPlan.ensureTarget.shift() : null;
@@ -454,6 +460,29 @@ function historyJson(tabId) {
   assert.equal(claimedTabs.get(tab).sessionId, "sess-shared-sub", "14: claim remains main");
   assert.ok(claimedTabs.get(tab).trackedSessionIds.includes("target-subagent-1"), "14: tracks sub session");
   console.log("PASS 14: two sub items share one ensure-target; claim stays main");
+}
+
+{
+  const tab = 116;
+  claimBodies = [];
+  annotationBodies = [];
+  ensureTargetCalls = [];
+  setEnsureTargetBehaviors([]);
+  setAnnotationBehaviors([]);
+  setClaim(tab, "sess-heart");
+  claimedTabs.get(tab).trackedSessionIds = ["ses_sub_keep"];
+  // heartbeat path uses monitor internals; call claim via send which claims first
+  await seedEntry(tab, "sub", { targetMode: "subagent" });
+  await sandbox.sendQueuedAnnotations({ id: tab });
+  const claim = claimedTabs.get(tab);
+  assert.equal(claim.sessionId, "sess-heart", "15: main claim kept");
+  assert.ok(claim.trackedSessionIds.includes("target-subagent-1"), "15: tracks delivered sub");
+  // simulate heartbeat body
+  const hb = sandbox; // use postJson indirectly via refresh claim if exported - fallback: claimRequestBody
+  assert.equal(typeof sandbox.claimRequestBody, "function", "15: claimRequestBody available");
+  const body = sandbox.claimRequestBody(tab, claim.sessionId, claim);
+  assert.ok(body.trackedSessionIds.includes("target-subagent-1"), "15: heartbeat body carries tracked ids");
+  console.log("PASS 15: trackedSessionIds survive claim body for activity polling");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

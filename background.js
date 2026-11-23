@@ -1313,7 +1313,7 @@ async function startSelectionSession(tabId) {
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
   try {
-    await postJson(claim.baseUrl, "/claim", claimRequestBody(tabId, claim.sessionId));
+    await postJson(claim.baseUrl, "/claim", claimRequestBody(tabId, claim.sessionId, claim));
   } catch (error) {
     warnExtension("Failed to refresh upstream tab claim before annotating", {
       tabId,
@@ -1489,7 +1489,8 @@ function createConnectionMonitor({ claimedTabs, removeConnectionOverlay: removeC
     return postJson(claim.baseUrl, "/claim", {
       tabId,
       sessionId: claim.sessionId,
-      extensionVersion
+      extensionVersion,
+      trackedSessionIds: Array.isArray(claim.trackedSessionIds) ? claim.trackedSessionIds : []
     });
   }
   function stop() {
@@ -1998,8 +1999,12 @@ function toOriginPattern(url) {
 function sessionLabel(session) {
   return session?.title || session?.id;
 }
-function claimRequestBody(tabId, sessionId) {
-  return { tabId, sessionId, extensionVersion };
+function claimRequestBody(tabId, sessionId, claim = null) {
+  const body = { tabId, sessionId, extensionVersion };
+  const tracked = claim?.trackedSessionIds;
+  if (Array.isArray(tracked) && tracked.length)
+    body.trackedSessionIds = tracked.filter((id) => typeof id === "string" && id && id !== sessionId).slice(-8);
+  return body;
 }
 async function ensureSiteAccess(tab) {
   if (!chrome.permissions?.request)
@@ -2039,7 +2044,7 @@ async function deliverQueueEntries(tab, claim, scope, sessionId, entries) {
   for (const entry of entries) {
     try {
       await postJson(claim.baseUrl, "/annotation", {
-        ...claimRequestBody(tab.id, claim.sessionId),
+        ...claimRequestBody(tab.id, claim.sessionId, claim),
         sessionId,
         annotation: {
           comment: entry.comment,
@@ -2079,7 +2084,7 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
   const errors = [];
   try {
     try {
-      await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId));
+      await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId, claim));
     } catch {}
     const groups = {
       main: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "main"),
@@ -2467,7 +2472,8 @@ async function claimTabForSession(tab, session) {
     agent: "opencode",
     baseUrl: session.baseUrl,
     origin: toOriginPattern(tab.url),
-    extensionVersion
+    extensionVersion,
+    trackedSessionIds: []
   });
   await injectConnectionOverlay(tab.id);
   broadcastPanelChanged();
@@ -2560,7 +2566,7 @@ async function startAnnotationMode(tabOverride) {
     throw new Error("Tab is not connected to an OpenCode instance");
   }
   try {
-    await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId));
+    await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId, claim));
   } catch (error) {
     warnExtension("Failed to refresh upstream tab claim before annotating", {
       tabId: tab.id,
