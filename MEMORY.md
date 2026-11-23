@@ -350,3 +350,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   the pick crosshair glyph (16/32/48/128).
 - 1.7.7: Drop success toast "Reloaded" after header reload button.
 - 1.7.8: Icons are black filled circle + white pick crosshair (16/32/48/128).
+- 1.7.9: Remove black circle background. Icons are transparent with dark
+  crosshair only (readable without a filled badge).
