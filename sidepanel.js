@@ -1,7 +1,6 @@
 const state = {
   loading: true,
   theme: "dark",
-  queueMenu: false,
   queueOpen: true,
   historyOpen: true,
   queueShots: {},
@@ -768,28 +767,19 @@ function queueNode() {
     sectionToggleNode("queue", state.queueOpen),
     h("div", { className: "title grow" }, [
       h("span", { text: "Queue" }),
-      h("span", { className: "count", text: String(queue.length) })
+      h("span", { className: "count quiet", text: String(queue.length) })
     ]),
-    h("div", { className: "menu-wrap" }, [
-      h("button", {
-        className: "icon-btn",
-        attrs: {
-          type: "button",
-          "aria-label": "Queue actions",
-          "aria-expanded": String(state.queueMenu),
-          title: "Queue actions",
-          disabled: !queue.length && !state.queueMenu
-        },
-        on: { click: () => { state.queueMenu = !state.queueMenu; render(); } }
-      }, [icon("more")]),
-      state.queueMenu ? h("div", { className: "menu", attrs: { role: "menu" } }, [
-        h("button", {
-          className: "menu-item",
-          attrs: { type: "button", role: "menuitem", disabled: state.pending || !queue.length },
-          on: { click: () => { state.queueMenu = false; clearQueue(); } }
-        }, [icon("trash"), h("span", { text: "Clear queue" })])
-      ]) : null
-    ])
+    h("button", {
+      className: "btn small ghost",
+      text: "Clear",
+      attrs: {
+        type: "button",
+        title: "Clear queue",
+        "aria-label": "Clear queue",
+        disabled: state.pending || !queue.length
+      },
+      on: { click: clearQueue }
+    })
   ]));
   if (state.sendFailed) {
     const delivered = state.sendFailed.sent || 0;

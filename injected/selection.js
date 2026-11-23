@@ -123,7 +123,14 @@
       .toolbar button { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-1); padding-inline: var(--spacing-2); white-space: nowrap; }
       .toolbar svg { flex: none; width: 16px; height: 16px; }
       .toolbar button[aria-pressed="true"] { background: var(--color-background-orange); color: var(--color-text-orange); }
-      .toolbar .done { box-shadow: -1px 0 var(--color-border); border-radius: 0 var(--radius-element) var(--radius-element) 0; }
+      .toolbar .done {
+        min-width: 52px;
+        justify-content: center;
+        text-align: center;
+        box-shadow: -1px 0 var(--color-border);
+        border-radius: 0 var(--radius-element) var(--radius-element) 0;
+        font-weight: var(--font-weight-semibold, 600);
+      }
       .hint { position: absolute; top: calc(100% + var(--spacing-2)); left: 50%; transform: translateX(-50%); padding: var(--spacing-1) var(--spacing-2); background: var(--color-background-surface); border-radius: var(--radius-inner); box-shadow: 0 0 0 1px var(--color-border); white-space: nowrap; }
       .hint:empty { display: none; }
       .surface.free { cursor: crosshair; }
@@ -203,7 +210,7 @@
         <button type="button" class="element" aria-pressed="true" title="Pick an element">${glyph("m5 3 14 9-7 1-3 7z")}Pick</button>
         <button type="button" class="viewport" title="Capture the visible tab">${glyph("M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4")}Full screen</button>
         <button type="button" class="free" aria-pressed="false" title="Drag to select an area">${glyph("M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3")}Free form</button>
-        <button type="button" class="done" aria-label="Done" title="Done (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
+        <button type="button" class="done" aria-label="Done" title="Done (Esc)">Done</button>
         <div class="hint" role="status"></div>
       </div>
       <form aria-label="Add annotation" hidden>

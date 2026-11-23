@@ -340,3 +340,5 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   queue" / "No sent items").
 - 1.7.2: Always-on section chevrons again. Headers stay visible; body/list can
   collapse. Open state remembered in chrome.storage.
+- 1.7.3: Queue/Sent counts have no badge fill. Both sections use a Clear text
+  button (Queue menu ⋯ removed). Page pick toolbar Done is text-only, centered.
