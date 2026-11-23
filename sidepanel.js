@@ -1443,8 +1443,10 @@ function connectedNode() {
   if (history)
     root.appendChild(history);
   const sendBar = sendBarNode();
-  if (sendBar)
+  if (sendBar) {
+    root.appendChild(h("div", { className: "send-clearance", attrs: { "aria-hidden": "true" } }));
     root.appendChild(sendBar);
+  }
   return root;
 }
 
