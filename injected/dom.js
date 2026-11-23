@@ -1,4 +1,3 @@
-// extension-src/injected/dom.ts
 globalThis.__opc_h = function h(tag, { text, style, attrs, on } = {}, children = []) {
   const node = document.createElement(tag);
   if (text !== undefined)

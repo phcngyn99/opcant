@@ -20,8 +20,6 @@ function httpError(status, message) {
   return Object.assign(new Error(message), { status })
 }
 
-// The protocol types name this error SessionNotFoundError, but OpenCode 2.0.27
-// throws it from the in-process session API as "Session.NotFoundError".
 function isSessionNotFound(error) {
   return error?._tag === "SessionNotFoundError" || error?._tag === "Session.NotFoundError"
 }
@@ -98,6 +96,7 @@ function annotationPrompt(annotation) {
   const page = annotation.page || {}
   const element = annotation.element || {}
   const rect = element.rect || {}
+  const isArea = element.tag === "region" || element.tag === "viewport"
   const viewport = annotation.viewport || {}
   return [
     "Browser annotation from Chrome",
@@ -111,15 +110,17 @@ function annotationPrompt(annotation) {
     typeof annotation.tabId === "number" ? `Tab ID: ${annotation.tabId}` : "Tab ID:",
     `Viewport: width=${viewport.width ?? ""} height=${viewport.height ?? ""} devicePixelRatio=${viewport.devicePixelRatio ?? ""}`,
     "",
-    "Selected element:",
-    `Selector: ${element.selector || ""}`,
-    `Tag: ${element.tag || ""}`,
-    `Role: ${element.role || ""}`,
-    `Text: ${element.text || ""}`,
-    `Aria label: ${element.ariaLabel || ""}`,
+    element.tag === "viewport" ? "Full viewport:" : isArea ? "Selected viewport area:" : "Selected element:",
+    ...(isArea ? [] : [
+      `Selector: ${element.selector || ""}`,
+      `Tag: ${element.tag || ""}`,
+      `Role: ${element.role || ""}`,
+      `Text: ${element.text || ""}`,
+      `Aria label: ${element.ariaLabel || ""}`,
+    ]),
     `Rect: x=${rect.x ?? ""} y=${rect.y ?? ""} width=${rect.width ?? ""} height=${rect.height ?? ""}`,
     "",
-    "Inspect the screenshot and selected-element metadata, then make the appropriate code change.",
+    "Inspect the screenshot and selection metadata, then make the appropriate code change.",
   ].join("\n")
 }
 
@@ -201,7 +202,6 @@ export default {
         remember(info)
         return info
       } catch (error) {
-        // Only a missing session is dropped; transient errors keep the cache.
         if (isSessionNotFound(error) && forget(sessionID)) await persistSessions()
       }
     }
@@ -324,6 +324,25 @@ export default {
           extensionVersion = typeof body.extensionVersion === "string" ? body.extensionVersion : extensionVersion
           return sendJson(res, 200, { ok: true }, origin)
         }
+        if (req.method === "POST" && ["/permissions/list", "/permissions/reply"].includes(url.pathname)) {
+          if (!origin) throw httpError(403, "Extension origin required")
+          if (typeof ctx.permission?.list !== "function" || typeof ctx.permission?.reply !== "function") {
+            throw httpError(501, "This OpenCode version does not support permission replies")
+          }
+          const body = await readJson(req)
+          const claim = listClaims().find((item) => item.tabId === body.tabId)
+          if (!claim || claim.sessionId !== body.sessionId) throw httpError(403, "Chat is no longer connected")
+          const sessionID = claim.sessionId
+          const pending = await ctx.permission.list({ sessionID })
+          if (url.pathname === "/permissions/list") {
+            const requests = pending.map(({ id, action, resources, message }) => ({ id, action, resources, message }))
+            return sendJson(res, 200, { requests }, origin)
+          }
+          if (!["once", "reject"].includes(body.decision)) throw httpError(400, "Invalid permission decision")
+          if (!pending.some((request) => request.id === body.requestId)) throw httpError(404, "Permission request is no longer pending")
+          await ctx.permission.reply({ sessionID, requestID: body.requestId, decision: body.decision })
+          return sendJson(res, 200, { ok: true }, origin)
+        }
         if (req.method === "POST" && url.pathname === "/annotation") {
           const body = await readJson(req)
           if (!isTabId(body.tabId) || !body.annotation || typeof body.annotation !== "object") throw new Error("tabId and annotation are required")
@@ -345,7 +364,6 @@ export default {
           try {
             await ctx.session.remove({ sessionID })
           } catch (error) {
-            // Already deleted elsewhere counts as closed.
             if (!isSessionNotFound(error)) throw error
           }
           forget(sessionID)

@@ -1,150 +1,81 @@
-# opcant — OpenCode Annotate (custom)
+# opcant · Codex Annotate
 
-Point at a UI element in Chrome, write an instruction, and your OpenCode agent
-receives a cropped screenshot plus the element's selector and metadata.
+Annotate a live page in Chrome and send the feedback to the OpenCode chat you
+choose. Each comment includes a cropped screenshot and page context. Element
+selections include a selector. Area selections include viewport coordinates.
 
-This repo is a GPL-3.0 fork of
-[eagleeyejack/opencode-chrome-annotation-extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
-OpenCode / AshleyCode only — Claude Code support is removed.
-
-## What is in here
-
-| Path | What |
-|---|---|
-| `manifest.json`, `background.js`, `sidepanel.*`, `injected/` | Chrome MV3 extension (side panel) — ships no icon files; manifest declares none |
-| `plugin/` | Forked `opencode-annotate` plugin: local HTTP server + `/activity` endpoint |
-| `CUSTOM.md` | Every change against upstream, with the reasoning |
-| `scripts/verify-send-loss-proof.mjs` | Queue/send regression proofs, 9 cases |
-
-## Features beyond upstream
-
-- **Agent status in the panel** — `Queued` / `Working · 4s` / `Finished` / `Failed` /
-  `Cancelled`, driven by OpenCode `session.execution.*` events.
-- **Toolbar badge and completion notification** — `●` working, `✓` done, `!`
-  failed, per annotated tab.
-- **Reload pill** — appears when the agent finishes, reloads the tab on click.
-- **Cropped preview** — the selected element's screenshot shows in the composer
-  before you send, and again as a thumbnail on every queued item.
-- **Editable queue** — click a queued comment, type, and it saves itself. Click
-  the thumbnail for a full-size lightbox.
-- **Plain actions** — `Add`, `Send`, back arrow. `Send` spans the composer in
-  the accent-blue fill as the single primary action. No `Add & finish`, no
-  `Send 3 to OpenCode`, no helper text, no logo.
-- **Animal avatar per chat** — deterministic emoji from the session id, so a
-  conversation keeps the same animal across reloads.
-- **Running chats first** — the picker sorts active sessions above idle ones and
-  closes the idle ones from the actions menu in one click.
-- **Light and dark** — header toggle, remembered in `chrome.storage.local`.
-- **Keyboard shortcuts** — `Alt+Shift+A` opens the panel, `Alt+Shift+S` opens it
-  and starts element selection.
-- **Shadows instead of borders** — all edges are `box-shadow` rings.
-- **Astryx tokens** — the panel styles itself from Meta's Astryx neutral theme,
-  vendored under `vendor/astryx/`.
+opcant is an independent GPL-3.0 fork of the
+[OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
+It uses a Codex-inspired workflow and connects to OpenCode.
 
 ## Install
 
-Full detail: [docs/install-guide.md](docs/install-guide.md) — the same guide originally written to `~/Downloads/opencode-annotate-guide/`, now kept in the repo so cloners get it.
+1. From this checkout, link the plugin to OpenCode.
 
-### 1. Plugin
+   ```sh
+   mkdir -p ~/.config/opencode/plugins
+   ln -sfn "$PWD/plugin" ~/.config/opencode/plugins/opencode-annotate-repo
+   ```
 
-Symlink repo plugin into OpenCode config dir. Absolute path in config fails silently.
+2. Add `"./plugins/opencode-annotate-repo/v2/index.js"` to the `plugins` array
+   in `~/.config/opencode/opencode.jsonc`. Restart OpenCode.
+3. Open `chrome://extensions`, enable **Developer mode**, and **Load unpacked**.
+   Select this checkout and pin **Codex Annotate**.
 
-```bash
-ln -sfn "$PWD/plugin" ~/.config/opencode/plugins/opencode-annotate-repo
-```
+See the [install guide](docs/install-guide.md) for checks and troubleshooting.
+See the [privacy policy](docs/privacy.html) for permissions and storage.
 
-Add to `~/.config/opencode/opencode.jsonc`:
+## Annotate a page
 
-```jsonc
-"plugins": [
-  "./plugins/opencode-annotate-repo/v2/index.js"
-]
-```
+1. Open the side panel and pick an OpenCode chat.
+2. Choose **Pick**. Click an element or press **Tab**
+   to focus a page control and **Enter** to select it. Choose **Full screen**
+   to capture the entire visible tab. Choose **Free form** to capture a rectangle.
+   Drag to draw the rectangle. The surrounding page dims. Drag inside the
+   rectangle to move it.
+3. Write in the on-page note box. For **Full screen**, it opens at bottom center. **Add** or **Enter** saves to the queue and
+   keeps annotation mode active. **Shift+Enter** inserts a newline.
+4. Use **×** to discard a draft. Choose **Done** to leave annotation mode.
+   **Esc** discards the current draft first, then exits annotation mode.
+5. Review the queue and choose **Send**. The button stays visible while
+   connected and is disabled when the queue is empty.
+   Click a thumbnail to enlarge it. **Esc** closes the preview and returns focus.
+   Click a comment to edit it. Autosave keeps the editor open during typing. Edits save after 700 ms, on blur, or on
+   **Cmd+Enter** or **Ctrl+Enter**. **Esc** discards an edit.
 
-Restart OpenCode. Check:
+Click a **Sent** row to expand or collapse its comment and target details.
+Recent screenshots can be opened while the panel stays open. While the chat is
+working, the newest sent row shows a spinner.
 
-```bash
-curl -s http://127.0.0.1:39240/status | grep -o '"activities"'
-```
+OpenCode permission requests for the connected chat appear in the side panel.
+Choose **Allow once** or **Deny**. Restart OpenCode after updating the plugin.
 
-`"activities"` printed = fork plugin live. Empty = stock plugin loaded.
+Send waits for pending queue edits to save. Failed sends keep unsent comments and screenshots for retry. The queue menu
+offers **Clear queue**. Dark is the default. Use the theme button to switch to light. The connected chat shows activity and a reload button
+when OpenCode finishes.
 
-### 2. Extension
+- **Alt+Shift+A** opens the panel.
+- **Alt+Shift+S** opens the panel and starts annotation mode on a connected tab.
+- Change bindings in `chrome://extensions/shortcuts`.
 
-```
-chrome://extensions
-Developer mode ON
-Load unpacked
-pick this repo folder
-pin "OpenCode Annotate (custom)"
-```
+## Develop
 
-### 3. Use
-
-```
-open project in OpenCode
-open page in Chrome
-Alt+Shift+A        panel
-pick chat          link tab
-Select element     click element
-write instruction
-Add                queue it
-Send               deliver
-```
-
-Done = chip `Finished` + `Reload page` button. Tab badge flips `●` to `✓`.
-
-Click a queued comment to edit it: typing saves after 700 ms, blurring saves at
-once, `Esc` discards. Hover a row for copy and remove; the `…` menu holds
-`Copy all` and `Clear queue` (drains the queue and refreshes the panel).
-
-First send asks site access. Allow it. Screenshot needs `<all_urls>`; `activeTab` drops on navigation.
-
-### 4. Theme
-
-Header icon cycles `Light ⇄ Dark`. First run follows the OS preference, then the
-choice is remembered in `chrome.storage.local`.
-
-### 5. Shortcuts
-
-```
-Alt+Shift+A   open panel
-Alt+Shift+S   open panel + start selection
-```
-
-Rebind: `chrome://extensions/shortcuts`.
-
-## Development
-
-```bash
-node --check background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js
+```sh
+for file in background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js injected/*.js plugin/v2/index.js; do
+  node --check "$file" || exit 1
+done
 node scripts/verify-send-loss-proof.mjs
+python3 -m http.server 4180
 ```
 
-After editing: reload the extension card in `chrome://extensions`, then reopen
-the panel and reload the annotated tab.
+Open `http://127.0.0.1:4180/sidepanel.html` for the mock picker or add
+`?activity=done`, `?activity=working`, or `?activity=failed` for connected states.
+The standalone preview uses fake data. Use the unpacked Chrome extension and
+a running OpenCode plugin to test real screenshots and delivery.
 
-### Preview the panel without Chrome extension context
+Reload the extension after changing browser code. Restart OpenCode after
+changing the plugin.
 
-`sidepanel.html` runs standalone with fake data:
+## License
 
-```
-http://127.0.0.1:4180/sidepanel.html?activity=done&activityAge=120
-```
-
-Serve the repo root with any static server. `sidepanel-dev.js` also exposes
-`window.__panelActivity("working")` for live state switching.
-
-## Upstream
-
-```bash
-git clone --depth 1 https://github.com/eagleeyejack/opencode-chrome-annotation-extension upstream
-```
-
-Diff against this repo, keep the fork changes described in `CUSTOM.md`, then bump
-`version_name` in `manifest.json`.
-
-## Licence
-
-GPL-3.0. Original work © the upstream authors; see `LICENSE` and `CUSTOM.md` for
-the fork's changes.
+GPL-3.0. See [LICENSE](LICENSE) and the [plugin README](plugin/README.md).

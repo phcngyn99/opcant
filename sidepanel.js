@@ -1,9 +1,9 @@
 const state = {
   loading: true,
-  theme: "light",
+  theme: "dark",
   queueMenu: false,
-  chatMenu: false,
-  closeInactiveConfirm: false,
+  queueOpen: true,
+  historyOpen: true,
   queueShots: {},
   editingQueueId: null,
   editHeight: 0,
@@ -18,6 +18,7 @@ const state = {
   lastSignature: null,
   queue: [],
   history: [],
+  openAttemptId: null,
   selection: null,
   sessions: null,
   sessionsContext: null,
@@ -31,23 +32,18 @@ const state = {
   animateChipsTimer: null,
   animateList: false,
   animateListTimer: null,
-  selectMode: false,
-  selectedSessionIds: new Set(),
-  selectionAnchorId: null,
-  confirmBulkClose: false,
-  confirmBulkTimer: null,
   lastView: null,
-  draft: "",
   pending: false,
   connectingId: null,
   sendFailed: null,
   copying: false,
   toast: null,
-  toastTimer: null,
-  addedTick: false,
-  tickTimer: null,
-  focusTextarea: false
+  toastTimer: null
 };
+
+let permissionRequests = [];
+let permissionScope = "";
+let permissionBusy = false;
 
 const app = document.body;
 
@@ -95,6 +91,7 @@ const ICON_PATHS = {
   spinner: '<circle cx="6" cy="6" r="4.4" stroke-dasharray="18 8" stroke-linecap="round"/>',
   alert: '<path d="M6 1.4L11 10.6H1z"/><path d="M6 4.6v2.6M6 8.6v.1"/>',
   dash: '<path d="M2.4 6h7.2"/>',
+  chevron: '<path d="M3 4.5L6 7.5L9 4.5"/>',
   clock: '<circle cx="6" cy="6" r="4.6"/><path d="M6 3.4V6l1.8 1.2"/>',
   dot: '<circle cx="6" cy="6" r="2"/>',
   back: '<path d="M10 6H2M5.2 2.8L2 6l3.2 3.2"/>',
@@ -142,13 +139,6 @@ function agentLabel(agent) {
 }
 
 
-function addedTickNode() {
-  return h("span", { className: "added-tick" }, [
-    icon("check", 10),
-    h("span", { text: "Added" })
-  ]);
-}
-
 function toast(kind, text, ttl = 4500) {
   state.toast = { kind, text };
   render();
@@ -191,32 +181,49 @@ function startQueueEdit(entry) {
 }
 
 function cancelQueueEdit() {
+  if (state.editTimer)
+    clearTimeout(state.editTimer);
+  state.editTimer = null;
   state.editingQueueId = null;
   state.editComment = "";
   render();
 }
 
-async function saveQueueEdit() {
+let queueEditSave = Promise.resolve();
+
+async function saveQueueEdit(finish = true) {
   const id = state.editingQueueId;
-  if (!id)
-    return;
-  const unchanged = state.editComment === (state.queue.find((item) => item.id === id)?.comment || "");
-  if (unchanged) {
-    state.editingQueueId = null;
-    render();
-    return;
-  }
+  const comment = state.editComment;
+  const tabId = state.tab?.id;
+  const entry = state.queue.find((item) => item.id === id);
+  if (!id || !entry)
+    return true;
+  const save = async () => {
+    if (comment !== entry.comment) {
+      const response = await chrome.runtime.sendMessage({ type: "update_queue", tabId, id, comment });
+      if (!response?.ok || response.updated === false)
+        throw new Error(response?.error || "Could not save");
+      entry.comment = comment;
+    }
+  };
+  queueEditSave = queueEditSave.catch(() => {}).then(save);
   try {
-    const response = await sendPanelMessage({ type: "update_queue", id, comment: state.editComment });
-    if (!response?.ok)
-      throw new Error(response?.error || "Could not save");
-    state.editingQueueId = null;
-    state.editComment = "";
-    await refreshState();
+    await queueEditSave;
+    if (state.editingQueueId !== id || state.editComment !== comment)
+      return true;
+    if (finish) {
+      state.editingQueueId = null;
+      state.editComment = "";
+      render();
+    }
+    return true;
   } catch (error) {
     toast("error", error instanceof Error ? error.message : "Could not save");
+    return false;
   }
 }
+
+const sentPreviews = new Map();
 
 async function loadQueueShots() {
   const wanted = state.queue.filter((entry) => entry?.hasScreenshot && entry.id && !state.queueShots[entry.id]);
@@ -245,7 +252,7 @@ async function refreshState() {
     if (tab?.id) {
       const response = await chrome.runtime.sendMessage({ type: "panel_get_state", tabId: tab.id });
       if (response?.ok) {
-        const previousPhase = state.selection?.phase;
+        const hadClaim = Boolean(state.claim);
         const previousActivityState = state.activity?.state || null;
         state.tab = response.tab;
         state.claim = response.claim;
@@ -257,10 +264,10 @@ async function refreshState() {
           state.queueShots = {};
         }
         state.selection = response.selection;
-        if (!response.selection)
-          state.draft = "";
-        if (previousPhase !== "locked" && response.selection?.phase === "locked")
-          state.focusTextarea = true;
+        if (permissionScope !== currentPermissionScope())
+          void refreshPermissions();
+        if (hadClaim && !response.claim && !state.fetchingSessions)
+          void fetchSessions();
         applyActivityChange(previousActivityState);
         void loadQueueShots();
       }
@@ -308,12 +315,7 @@ function applyActivityChange(previousState) {
   state.activityFreshTimer = setTimeout(() => {
     state.activityFresh = false;
   }, 400);
-  if (!state.claim || document.hidden)
-    return;
-  if (nextState === "done")
-    toast("success", `${agentLabel(state.claim.agent)} finished`, 3000);
-  else
-    toast("error", `${agentLabel(state.claim.agent)} reported a failure`, 5000);
+
 }
 
 async function disconnectTab() {
@@ -350,7 +352,6 @@ async function cancelSelection() {
       return;
     }
     state.selection = null;
-    state.draft = "";
     render();
   } catch (error) {
     toast("error", error?.message || String(error));
@@ -374,38 +375,6 @@ async function reselectElement() {
   }
 }
 
-async function submitSelection(finish) {
-  if (state.pending)
-    return;
-  state.pending = true;
-  render();
-  try {
-    const response = await sendPanelMessage({
-      type: "panel_submit_annotation",
-      comment: state.draft,
-      finish
-    });
-    if (response?.ok) {
-      state.draft = "";
-      if (finish !== true)
-        state.selection = { phase: "hover", element: null, viewport: null };
-      state.addedTick = true;
-      if (state.tickTimer)
-        clearTimeout(state.tickTimer);
-      state.tickTimer = setTimeout(() => {
-        state.addedTick = false;
-        render();
-      }, 1600);
-    } else {
-      toast("error", response?.error || "Failed to add annotation");
-    }
-  } catch (error) {
-    toast("error", error?.message || String(error));
-  }
-  state.pending = false;
-  render();
-}
-
 async function sendQueue() {
   if (state.pending)
     return;
@@ -416,27 +385,35 @@ async function sendQueue() {
   state.pending = true;
   render();
   try {
+    clearTimeout(state.editTimer);
+    state.editTimer = null;
+    if (!await saveQueueEdit() || !await queueEditSave.then(() => true, () => false))
+      return;
+    await loadQueueShots();
+    const previews = { ...state.queueShots };
     const response = await sendPanelMessage({ type: "send_queued_annotations" });
+    for (const entry of response?.history?.snapshots?.slice(0, response.sent) || []) {
+      if (previews[entry.id])
+        sentPreviews.set(entry.id, previews[entry.id]);
+    }
+    while (sentPreviews.size > 12)
+      sentPreviews.delete(sentPreviews.keys().next().value);
     if (response?.ok) {
-      const sent = response.sent || 0;
       state.sendFailed = null;
-      const agent = agentLabel(state.claim?.agent);
-      toast("success", sent === 1 ? `Sent 1 annotation to ${agent}` : `Sent ${sent} annotations to ${agent}`);
     } else {
       state.sendFailed = {
         sent: response?.sent || 0,
         failed: response?.failed || state.queue.length,
         error: response?.error || "Failed to send annotations"
       };
-      toast("error", response?.error || "Failed to send annotations. Copy unsent to paste them manually.");
     }
   } catch (error) {
     state.sendFailed = { sent: 0, failed: state.queue.length, error: error?.message || String(error) };
-    toast("error", error?.message || String(error));
+  } finally {
+    state.pending = false;
+    render();
+    refreshState();
   }
-  state.pending = false;
-  render();
-  refreshState();
 }
 
 async function clearQueue() {
@@ -596,36 +573,6 @@ async function copySingle(id) {
   render();
 }
 
-function formatHistoryMarkdown(attempt) {
-  const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  const status = attempt?.status === "sent" ? "sent" : attempt?.status === "partial" ? "partial" : "failed";
-  const header = status === "sent"
-    ? [`# Sent annotations (${snapshots.length}), paste into your chat`, ""].join("\n")
-    : [`# Annotation attempt ${status} (${snapshots.length}), paste into your chat`, ""].join("\n");
-  const blocks = snapshots.map((entry, index) => formatAnnotationBlock(entry, index, snapshots.length));
-  return `${header}\n${blocks.join("\n\n---\n\n")}\n`;
-}
-
-async function copyHistoryAttempt(attempt) {
-  if (state.copying)
-    return;
-  const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  if (!snapshots.length) {
-    toast("error", "No snapshot for this attempt");
-    return;
-  }
-  state.copying = true;
-  render();
-  try {
-    await copyTextToClipboard(formatHistoryMarkdown(attempt));
-    toast("success", snapshots.length === 1 ? "Copied 1 annotation" : `Copied ${snapshots.length} annotations`);
-  } catch (error) {
-    toast("error", error?.message ? `Copy failed: ${error.message}` : "Copy failed. Select and copy manually.");
-  }
-  state.copying = false;
-  render();
-}
-
 function projectNameFor(directory) {
   const segments = (directory || "").split("/").filter(Boolean);
   return segments.length ? segments[segments.length - 1] : directory || "Unknown project";
@@ -661,22 +608,83 @@ function formatRelative(ts) {
 
 function toastNode() {
   return h("div", {
-    className: `toast ${state.toast.kind}`,
+    className: `inline-notice ${state.toast.kind}`,
     text: state.toast.text,
     attrs: { role: state.toast.kind === "error" ? "alert" : "status" }
   });
 }
 
+function currentPermissionScope() {
+  return state.claim && state.tab ? `${state.tab.id}:${state.claim.sessionId}` : "";
+}
+
+async function refreshPermissions() {
+  const scope = currentPermissionScope();
+  if (!scope || permissionBusy || document.hidden)
+    return;
+  const { id: tabId } = state.tab;
+  const { sessionId } = state.claim;
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "panel_permissions", tabId, sessionId });
+    if (!response?.ok || scope !== currentPermissionScope() || permissionBusy)
+      return;
+    const requests = Array.isArray(response.requests) ? response.requests : [];
+    if (scope !== permissionScope || JSON.stringify(requests) !== JSON.stringify(permissionRequests)) {
+      permissionScope = scope;
+      permissionRequests = requests;
+      render();
+    }
+  } catch {}
+}
+
+async function replyToPermission(requestId, decision) {
+  if (permissionBusy || permissionScope !== currentPermissionScope())
+    return;
+  const { id: tabId } = state.tab;
+  const { sessionId } = state.claim;
+  permissionBusy = true;
+  render();
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "panel_permission_reply", tabId, sessionId, requestId, decision
+    });
+    if (!response?.ok)
+      throw new Error(response?.error || "Could not send permission reply.");
+    permissionRequests = permissionRequests.filter((request) => request.id !== requestId);
+  } catch (error) {
+    toast("error", error.message);
+  } finally {
+    permissionBusy = false;
+    render();
+    void refreshPermissions();
+  }
+}
+
+function permissionNode() {
+  const request = permissionScope === currentPermissionScope() ? permissionRequests[0] : null;
+  if (!request)
+    return null;
+  return h("section", { className: "card permission-card", attrs: { "aria-label": "OpenCode permission request" } }, [
+    h("div", { className: "title", text: "Allow access?" }),
+    h("div", { className: "permission-detail", text: [request.action, ...(request.resources || []), request.message].filter(Boolean).join("\n") }),
+    h("div", { className: "row" }, [
+      h("button", { className: "btn", text: "Deny", disabled: permissionBusy,
+        on: { click: () => replyToPermission(request.id, "reject") } }),
+      h("button", { className: "btn primary", text: "Allow once", disabled: permissionBusy,
+        on: { click: () => replyToPermission(request.id, "once") } })
+    ])
+  ]);
+}
+
 function actionNode() {
   const selection = state.selection;
   if (selection?.phase === "hover") {
-    return h("div", { className: "picking" }, [
+    return h("div", { className: "picking capture-action" }, [
       icon("crosshair"),
-      h("div", { className: "grow", text: "Click an element on the page…" }),
-      state.addedTick ? addedTickNode() : null,
+      h("div", { className: "grow", text: "Pick on page" }),
       h("button", {
         className: "btn small ghost",
-        text: "Cancel",
+        text: "Done",
         attrs: { type: "button" },
         on: { click: cancelSelection }
       })
@@ -684,30 +692,23 @@ function actionNode() {
   }
   if (selection)
     return null;
-  const hasQueue = state.queue.length > 0;
   return h("div", { className: "row" }, [
     h("button", {
-      className: `btn grow${hasQueue ? "" : " primary"}`,
+      className: "btn grow capture-action primary",
       attrs: { type: "button" },
       on: { click: startAnnotation }
-    }, [icon("crosshair"), h("span", { text: hasQueue ? "Select another element" : "Select element" })]),
-    state.addedTick ? addedTickNode() : null
+    }, [icon("crosshair"), h("span", { text: "Pick" })])
   ]);
 }
 
 function sendBarNode() {
   const count = state.queue.length;
-  if (!count)
-    return null;
-  const composing = state.selection?.phase === "locked";
-  const label = "Send";
-  if (state.pending)
-    label = "Sending…";
+  const label = state.pending ? "Sending…" : "Send";
   return h("div", { className: "send-bar" }, [
     h("button", {
       className: "btn full send",
-      attrs: { type: "button" },
-      disabled: state.pending,
+      attrs: { type: "button", title: `Send ${count} ${count === 1 ? "annotation" : "annotations"}` },
+      disabled: !count || state.pending,
       on: { click: sendQueue }
     }, [icon("send"), h("span", { text: label })])
   ]);
@@ -721,55 +722,43 @@ function selectionNode() {
     return null;
   const root = h("div", { className: "card" });
   const info = selection.element || {};
+  const content = info.ariaLabel || info.text;
+  const label = info.tag === "viewport" ? "Full screen" : info.tag === "region"
+    ? "Area" : [info.tag, content].filter(Boolean).join(" · ") || "Element";
+  const path = info.selector || label;
   root.appendChild(h("div", { className: "element-row" }, [
-    h("div", {
+    h("button", {
       className: "element-info grow",
-      text: `${info.tag || ""} ${info.selector || ""}`.trim() || "Selected element"
+      text: label,
+      attrs: { type: "button", title: `${path} — click to copy` },
+      disabled: state.pending,
+      on: {
+        click: async () => {
+          try {
+            await copyTextToClipboard(path);
+          } catch (error) {
+            toast("error", error?.message ? `Copy failed: ${error.message}` : "Copy failed");
+          }
+        }
+      }
     }),
     h("button", {
-      className: "btn small",
-      text: "Reselect",
-      attrs: { type: "button" },
+      className: "icon-btn",
+      text: "×",
+      attrs: { type: "button", title: "Discard draft", "aria-label": "Discard draft" },
       disabled: state.pending,
       on: { click: reselectElement }
     })
   ]));
   if (selection.previewUrl)
-    root.appendChild(h("img", {
+    root.appendChild(h("button", {
+      className: "selection-preview-button",
+      attrs: { type: "button", "aria-label": "Enlarge selection preview" },
+      on: { click: () => { state.lightbox = selection.previewUrl; render(); } }
+    }, [h("img", {
       className: "selection-preview",
-      attrs: { src: selection.previewUrl, alt: "Cropped preview of the selected element" }
-    }));
-  const agent = agentLabel(state.claim?.agent);
-  const textarea = h("textarea", {
-    className: "textarea",
-    attrs: { placeholder: `What should ${agent} change here?`, "aria-label": `Instruction for ${agent}` }
-  });
-  textarea.value = state.draft;
-  textarea.addEventListener("input", () => {
-    state.draft = textarea.value;
-  });
-  textarea.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      submitSelection(false);
-    }
-  });
-  root.appendChild(textarea);
-  root.appendChild(h("div", { className: "row split" }, [
-    h("button", {
-      className: "btn primary",
-      text: state.pending ? "Adding…" : "Add",
-      attrs: { type: "button" },
-      disabled: state.pending,
-      on: { click: () => submitSelection(true) }
-    }),
-    h("button", {
-      className: "btn ghost",
-      text: "Cancel",
-      attrs: { type: "button" },
-      on: { click: cancelSelection }
-    })
-  ]));
+      attrs: { src: selection.previewUrl, alt: "" }
+    })]));
   return root;
 }
 
@@ -778,6 +767,7 @@ function queueNode() {
     return null;
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
+    sectionToggleNode("queue", state.queueOpen),
     h("div", { className: "title grow" }, [
       h("span", { text: "Queue" }),
       h("span", { className: "count", text: String(state.queue.length) })
@@ -789,11 +779,6 @@ function queueNode() {
         on: { click: () => { state.queueMenu = !state.queueMenu; render(); } }
       }, [icon("more")]),
       state.queueMenu ? h("div", { className: "menu", attrs: { role: "menu" } }, [
-        h("button", {
-          className: "menu-item",
-          attrs: { type: "button", role: "menuitem", disabled: state.copying || state.pending },
-          on: { click: () => { state.queueMenu = false; copyUnsent(); } }
-        }, [icon("copy"), h("span", { text: "Copy all" })]),
         h("button", {
           className: "menu-item",
           attrs: { type: "button", role: "menuitem", disabled: state.pending },
@@ -810,23 +795,25 @@ function queueNode() {
       h("div", {
         className: "send-failure-text",
         text: total > 0
-          ? `Send failed (${delivered} of ${total} delivered): ${state.sendFailed.error}. Copy unsent to paste them manually.`
-          : `Send failed: ${state.sendFailed.error}. Copy unsent to paste them manually.`
+          ? `Send failed (${delivered} of ${total} delivered): ${state.sendFailed.error}.`
+          : `Send failed: ${state.sendFailed.error}.`
       }),
       h("button", {
         className: "btn small",
         attrs: { type: "button" },
         disabled: state.copying || state.pending,
         on: { click: copyUnsent }
-      }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent annotation" : `Copy ${state.queue.length} unsent` })])
+      }, [icon("copy"), h("span", { text: state.queue.length === 1 ? "Copy unsent" : `Copy ${state.queue.length} unsent` })])
     ]));
   }
-  const listContainer = h("div", { className: "list cards" });
+  const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}` });
   state.queue.forEach((entry, index) => {
     const rawComment = typeof entry.comment === "string" ? entry.comment.trim() : "";
-    const label = `${entry.tag || ""} ${entry.selector || ""}`.trim() || "element";
+    const rect = entry.element?.rect;
+    const label = entry.tag === "viewport" ? "Full screen" : entry.tag === "region"
+      ? (rect ? `Area · ${rect.width} × ${rect.height}` : "Area")
+      : entry.element?.ariaLabel || entry.element?.text || entry.selector || entry.tag || "Element";
     listContainer.appendChild(h("div", { className: "queue-item" }, [
-      h("span", { className: "queue-num", text: String(index + 1), attrs: { "aria-hidden": "true" } }),
       state.queueShots[entry.id] ? h("button", {
         className: "queue-shot-btn",
         attrs: { type: "button", "aria-label": `Enlarge screenshot for annotation ${index + 1}`, title: "Enlarge" },
@@ -849,17 +836,28 @@ function queueNode() {
                   state.editComment = event.target.value;
                   if (state.editTimer)
                     clearTimeout(state.editTimer);
-                  state.editTimer = setTimeout(() => { state.editTimer = null; saveQueueEdit(); }, 700);
+                  state.editTimer = setTimeout(() => { state.editTimer = null; saveQueueEdit(false); }, 700);
                 },
-                blur: () => {
+                blur: (event) => {
+                  if (!event.target.isConnected)
+                    return;
                   if (state.editTimer)
                     clearTimeout(state.editTimer);
                   state.editTimer = null;
                   saveQueueEdit();
                 },
                 keydown: (event) => {
-                  if (event.key === "Escape") { event.preventDefault(); cancelQueueEdit(); }
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); saveQueueEdit(); }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelQueueEdit();
+                  }
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    clearTimeout(state.editTimer);
+                    state.editTimer = null;
+                    saveQueueEdit();
+                  }
                 }
               }
             })
@@ -872,7 +870,7 @@ function queueNode() {
                 keydown: (event) => { if (event.key === "Enter") { event.preventDefault(); startQueueEdit(entry); } }
               }
             }),
-        h("div", { className: "queue-selector", text: label, attrs: { title: label } })
+        h("div", { className: "queue-selector", text: label, attrs: { title: entry.selector || label } })
       ]),
       h("div", { className: "queue-item-actions" }, [
         h("button", {
@@ -901,66 +899,164 @@ const HISTORY_BADGES = {
   failed: { label: "Failed", mark: "!" }
 };
 
-function historySummary(snapshots, totalCount) {
-  const first = snapshots.find((entry) => typeof entry?.comment === "string" && entry.comment.trim());
-  const count = snapshots.length || totalCount;
-  if (!first)
-    return count === 1 ? "1 annotation" : `${count} annotations`;
-  const text = first.comment.trim();
-  if (count > 1)
-    return `${text} (+${count - 1} more)`;
-  return text;
+function historyCountLabel(count) {
+  const n = Number(count) || 0;
+  return n === 1 ? "1 annotation" : `${n} annotations`;
 }
 
-function historyItemNode(attempt) {
-  const status = historyStatus(attempt);
-  const badge = HISTORY_BADGES[status];
+function historySummary(snapshots, totalCount) {
+  return historyCountLabel(snapshots.length || totalCount);
+}
+
+function entryPromptText(entry) {
+  const text = typeof entry?.comment === "string" ? entry.comment.trim() : "";
+  return text || "No comment";
+}
+
+function sentPreviewNode(preview, label = "Enlarge sent screenshot") {
+  if (!preview)
+    return null;
+  return h("button", {
+    className: "selection-preview-button",
+    attrs: { type: "button", "aria-label": label },
+    on: { click: (event) => {
+      event.stopPropagation();
+      state.lightbox = preview;
+      render();
+    } }
+  }, [h("img", {
+    className: "selection-preview",
+    attrs: { src: preview, alt: "Sent screenshot" }
+  })]);
+}
+
+function sentPromptNode(prompt) {
+  return h("div", {
+    className: "sent-prompt",
+    text: prompt,
+    attrs: { title: prompt }
+  });
+}
+
+function sentDetailNode(entry) {
+  const preview = sentPreviews.get(entry?.id);
+  const prompt = entryPromptText(entry);
+  return h("div", { className: "sent-detail" }, [
+    sentPreviewNode(preview),
+    sentPromptNode(prompt)
+  ]);
+}
+
+function sentDetailsNode(snapshots) {
+  if (!Array.isArray(snapshots) || !snapshots.length)
+    return null;
+  return h("div", {
+    className: "sent-details",
+    attrs: { role: "region", "aria-label": "Sent annotation details" }
+  }, snapshots.map(sentDetailNode));
+}
+
+function historyMarkNode(status, working, badge) {
+  return h("div", {
+    className: `history-mark ${working ? "working" : status}`,
+    attrs: { "aria-hidden": "true" }
+  }, [
+    working
+      ? h("span", { className: "spinner" }, [icon("spinner")])
+      : status === "sent"
+        ? icon("check")
+        : badge.mark
+  ]);
+}
+
+function historyMetaText(attempt, status, badge, working) {
   const sentCount = Number(attempt?.sentCount) || 0;
   const totalCount = Number(attempt?.totalCount) || 0;
   const when = formatRelative(attempt?.timestamp);
-  const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
-  const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  let meta = `${badge.label} · ${sentCount} of ${totalCount}`;
+  let meta = working ? "Working" : badge.label;
+  if (status !== "sent")
+    meta += ` · ${sentCount} of ${totalCount}`;
+  else if (totalCount > 1)
+    meta += ` · ${totalCount}`;
   if (when)
     meta += ` · ${when}`;
-  let error = null;
-  if (status !== "sent" && attempt?.error) {
-    const message = String(attempt.error);
-    error = h("div", {
-      className: "history-error",
-      text: message.length > 160 ? `${message.slice(0, 160)}…` : message,
-      attrs: { title: message }
-    });
-  }
-  let retry = null;
-  if (status !== "sent") {
-    retry = h("button", {
-      className: "btn small",
-      attrs: { type: "button", title: "Re-send the still-queued entries" },
-      disabled: state.pending || state.copying || !state.queue.length,
-      on: { click: sendQueue }
-    }, [icon("send"), h("span", { text: "Retry" })]);
-  }
-  return h("div", { className: `history-item ${status}` }, [
-    h("span", { className: `history-mark ${status}`, text: badge.mark, attrs: { "aria-hidden": "true" } }),
-    h("div", { className: "grow" }, [
-      h("div", { className: "history-summary", text: historySummary(snapshots, totalCount) }),
-      h("div", { className: "queue-selector", text: meta, attrs: stamp ? { title: stamp } : {} }),
-      error
+  return meta;
+}
+
+function historyErrorNode(attempt, status) {
+  if (status === "sent" || !attempt?.error)
+    return null;
+  const message = String(attempt.error);
+  return h("div", {
+    className: "history-error",
+    text: message.length > 160 ? `${message.slice(0, 160)}…` : message,
+    attrs: { title: message }
+  });
+}
+
+function historyRetryNode(status) {
+  if (status === "sent")
+    return null;
+  return h("button", {
+    className: "btn small",
+    attrs: { type: "button", title: "Re-send the still-queued entries" },
+    disabled: state.pending || state.copying || !state.queue.length,
+    on: { click: sendQueue }
+  }, [icon("send"), h("span", { text: "Retry" })]);
+}
+
+function historySummaryNode(summary, expandable, expanded, toggle) {
+  if (!expandable)
+    return h("div", { className: "history-summary", text: summary, attrs: { title: summary } });
+  return h("button", {
+    className: "history-summary history-toggle",
+    attrs: { type: "button", title: summary, "aria-expanded": String(expanded) },
+    text: summary,
+    on: { click: toggle }
+  });
+}
+
+function historyDismissNode(summary, attempt) {
+  return h("div", { className: "history-dismiss" }, [
+    h("button", {
+      className: "icon-btn",
+      text: "×",
+      attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
+      disabled: state.pending,
+      on: { click: () => clearHistoryAttempt(attempt) }
+    })
+  ]);
+}
+
+function historyItemNode(attempt, working) {
+  const status = historyStatus(attempt);
+  const badge = HISTORY_BADGES[status];
+  const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
+  const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
+  const summary = historySummary(snapshots, attempt?.totalCount);
+  const expandable = status === "sent" && snapshots.length > 0;
+  const expanded = expandable && state.openAttemptId === attempt.attemptId;
+  const toggle = () => {
+    state.openAttemptId = expanded ? null : attempt.attemptId;
+    render();
+  };
+  return h("div", {
+    className: `history-item ${status}${expandable ? " expandable" : ""}`,
+    on: expandable ? { click: (event) => { if (!event.target.closest("button, a, .sent-details")) toggle(); } } : undefined
+  }, [
+    historyMarkNode(status, working, badge),
+    h("div", { className: "history-content" }, [
+      historySummaryNode(summary, expandable, expanded, toggle),
+      h("div", {
+        className: "history-meta",
+        text: historyMetaText(attempt, status, badge, working),
+        attrs: { title: stamp || null }
+      }),
+      historyErrorNode(attempt, status),
+      historyRetryNode(status)
     ]),
-    h("div", { className: "queue-item-actions" }, [
-      retry,
-      h("button", {
-        className: "icon-btn",
-        attrs: {
-          type: "button",
-          "aria-label": "Copy this attempt's annotations to clipboard",
-          title: snapshots.length ? "Copy this attempt's annotations" : "No snapshot for this attempt"
-        },
-        disabled: state.copying || state.pending || !snapshots.length,
-        on: { click: () => copyHistoryAttempt(attempt) }
-      }, [icon("copy")])
-    ])
+    historyDismissNode(summary, attempt),
+    expanded ? sentDetailsNode(snapshots) : null
   ]);
 }
 
@@ -969,6 +1065,7 @@ function historyNode() {
     return null;
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
+    sectionToggleNode("sent", state.historyOpen),
     h("div", { className: "title grow" }, [
       h("span", { text: "Sent" }),
       h("span", { className: "count quiet", text: String(state.history.length) })
@@ -980,9 +1077,11 @@ function historyNode() {
       on: { click: clearHistory }
     })
   ]));
-  const listContainer = h("div", { className: "list cards" });
+  const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}` });
+  const working = state.activity?.state === "working"
+    ? state.history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const attempt of state.history)
-    listContainer.appendChild(historyItemNode(attempt));
+    listContainer.appendChild(historyItemNode(attempt, attempt === working));
   root.appendChild(listContainer);
   return root;
 }
@@ -1019,7 +1118,32 @@ function activityStale(activity) {
   return Number.isFinite(since) && Date.now() - since > 600000;
 }
 
+const WORKING_EMOJIS = [
+  "⚡", "🔥", "💫", "🌟", "🚀", "✨", "👾", "🧠", "💥", "🌀",
+  "🎯", "🕹️", "🧪", "🛠️", "⚙️", "💡", "🔮", "🧲", "🛰️", "📡",
+  "🦊", "🐼", "🦉", "🐙", "🦁", "🐨", "🐸", "🦄", "🐝", "🦕",
+  "🐳", "🦔", "🐧", "🦩", "🐢", "🦋", "🐺", "🦖", "🐬", "🦥",
+  "🐯", "🦧", "🐍", "🦞", "🐿️", "🦜", "🦀", "🐇", "🦒", "🐑"
+];
+const WORKING_EMOJI_MS = 333;
+let workingEmoji = WORKING_EMOJIS[0];
+let workingEmojiStep = -1;
+
 const ACTIVITY_ICONS = { done: "check", failed: "alert", cancelled: "dash", queued: "clock" };
+
+function pickWorkingEmoji() {
+  const choices = WORKING_EMOJIS.filter((emoji) => emoji !== workingEmoji);
+  workingEmoji = choices[Math.floor(Math.random() * choices.length)] || WORKING_EMOJIS[0];
+  return workingEmoji;
+}
+
+function workingGlyphNode() {
+  return h("span", {
+    className: "status-glyph working-glyph",
+    text: workingEmoji,
+    attrs: { "aria-hidden": "true" }
+  });
+}
 
 function activityNode() {
   const activity = state.activity;
@@ -1036,8 +1160,10 @@ function activityNode() {
   };
   if (state.activityFresh)
     attrs["data-fresh"] = "true";
+  if (activity.state === "working" && workingEmojiStep < 0)
+    pickWorkingEmoji();
   const glyph = activity.state === "working"
-    ? h("span", { className: "spinner", attrs: { "aria-hidden": "true" } }, [icon("spinner", 13)])
+    ? workingGlyphNode()
     : h("span", { className: "status-glyph", attrs: { "aria-hidden": "true" } }, [icon(ACTIVITY_ICONS[activity.state] || "dot", 13)]);
   return h("span", { className: "status", attrs }, [
     glyph,
@@ -1045,6 +1171,20 @@ function activityNode() {
       ? h("span", { className: "status-time", attrs: { "aria-live": "off" }, text: time })
       : null
   ]);
+}
+
+async function clearHistoryAttempt(attempt) {
+  const attemptId = attempt?.attemptId;
+  if (!attemptId)
+    return;
+  try {
+    const response = await sendPanelMessage({ type: "clear_history", attemptId });
+    if (!response?.ok)
+      throw new Error(response?.error || "Could not clear sent record");
+    await refreshState();
+  } catch (error) {
+    toast("error", error instanceof Error ? error.message : "Could not clear sent record");
+  }
 }
 
 async function clearHistory() {
@@ -1089,46 +1229,126 @@ function syncActivityTitle() {
 }
 
 function updateActivityClock() {
-  const time = document.querySelector(".status-time");
-  if (!time)
+  const glyph = document.querySelector(".working-glyph");
+  const step = Math.floor(Date.now() / WORKING_EMOJI_MS);
+  if (glyph && step !== workingEmojiStep && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    pickWorkingEmoji();
+    workingEmojiStep = step;
+    glyph.textContent = workingEmoji;
+  } else if (!glyph) {
+    workingEmojiStep = -1;
+  }
+  const status = document.querySelector(".status");
+  if (!status)
     return;
   if (activityStale(state.activity)) {
-    time.closest(".activity")?.remove();
+    status.remove();
+    workingEmojiStep = -1;
     return;
   }
+  const time = status.querySelector(".status-time");
+  if (!time)
+    return;
   const next = formatActivityTime(state.activity);
   if (time.textContent !== next)
     time.textContent = next;
 }
 
+function splitSessionTitleParts(label) {
+  const text = String(label || "").trim() || "Connected";
+  const raw = text.split(/([\/\\|_>:·•·]+|\s+-\s+|\s+)/).filter((part) => part !== "");
+  const parts = [];
+  for (const piece of raw) {
+    if (/^[\/\\|_>:·•·]+$/.test(piece) || piece === " - ") {
+      if (parts.length)
+        parts[parts.length - 1].sep = piece.trim() || piece;
+      continue;
+    }
+    if (/^\s+$/.test(piece)) {
+      if (parts.length && !parts[parts.length - 1].sep)
+        parts[parts.length - 1].sep = " ";
+      continue;
+    }
+    parts.push({ text: piece, sep: "" });
+  }
+  if (!parts.length)
+    parts.push({ text, sep: "" });
+  return parts;
+}
+
+function linkedTitleNode(label) {
+  const text = String(label || "").trim() || "Connected";
+  const parts = splitSessionTitleParts(text);
+  const children = [];
+  parts.forEach((part, index) => {
+    children.push(h("span", { className: "linked-title-part", text: part.text }));
+    if (index < parts.length - 1) {
+      const sep = part.sep && part.sep.trim() ? part.sep.trim() : "·";
+      children.push(h("span", {
+        className: "linked-title-sep",
+        text: sep,
+        attrs: { "aria-hidden": "true" }
+      }));
+    }
+  });
+  return h("span", {
+    className: "linked-title",
+    attrs: { title: text }
+  }, children);
+}
+
+function headerSlotNode(child) {
+  return h("div", { className: "header-slot" }, child ? [child] : []);
+}
+
+function panelHeaderNode({ titleChildren, startAction = null, endAction = null }) {
+  return h("div", { className: "chat-header" }, [
+    h("div", { className: "header panel-header" }, [
+      h("div", { className: "row header-title" }, titleChildren || []),
+      h("div", { className: "header-actions", attrs: { role: "group", "aria-label": "Panel actions" } }, [
+        headerSlotNode(startAction),
+        headerSlotNode(themeButtonNode()),
+        headerSlotNode(endAction)
+      ])
+    ])
+  ]);
+}
+
 function linkedChatNode() {
   const claim = state.claim;
   const label = claim?.sessionLabel || claim?.sessionId || "Connected";
-  return h("div", { className: "linked" }, [
-    h("div", { className: "grow" }, [
-      h("div", { className: "linked-label" }, [
-        h("span", { className: "session-icon", text: sessionIcon(claim?.sessionId), attrs: { "aria-hidden": "true" } }),
-        h("span", { className: "linked-title", text: label, attrs: { title: label } }),
-        activityNode()
-      ])
-    ]),
-    state.activity?.state === "done" ? h("button", {
+  const reload = state.activity?.state === "done"
+    ? h("button", {
       className: "icon-btn",
       attrs: { type: "button", title: "Reload the page to see the changes", "aria-label": "Reload the page" },
       on: { click: reloadPage }
-    }, [icon("refresh")]) : null,
-    themeButtonNode(),
-    h("button", {
-      className: "icon-btn",
-      attrs: { type: "button", title: "Back to chats", "aria-label": "Back to chats" },
-      on: { click: disconnectTab }
-    }, [icon("back")])
-  ]);
+    }, [icon("refresh")])
+    : null;
+  const back = h("button", {
+    className: "icon-btn",
+    attrs: { type: "button", title: "Back to chats", "aria-label": "Back to chats" },
+    on: { click: disconnectTab }
+  }, [icon("back")]);
+  return panelHeaderNode({
+    titleChildren: [
+      h("div", { className: "linked-label" }, [
+        linkedTitleNode(label),
+        activityNode()
+      ])
+    ],
+    startAction: reload,
+    endAction: back
+  });
 }
 
 function connectedNode() {
   const root = h("div", { className: "contents" });
-  root.appendChild(h("div", { className: "chat-header" }, [linkedChatNode()]));
+  root.appendChild(linkedChatNode());
+  if (state.toast)
+    root.appendChild(toastNode());
+  const permission = permissionNode();
+  if (permission)
+    root.appendChild(permission);
   const action = actionNode();
   if (action)
     root.appendChild(action);
@@ -1153,6 +1373,11 @@ function lightboxNode() {
     attrs: { role: "dialog", "aria-modal": "true", "aria-label": "Screenshot preview" },
     on: { click: () => { state.lightbox = null; render(); } }
   }, [
+    h("button", {
+      className: "lightbox-close",
+      text: "×",
+      attrs: { type: "button", "aria-label": "Close screenshot preview" }
+    }),
     h("img", { className: "lightbox-img", attrs: { src: state.lightbox, alt: "Annotation screenshot" } })
   ]);
 }
@@ -1169,8 +1394,8 @@ function buildUI() {
     root.appendChild(sessionsNode());
   if (state.lightbox)
     root.appendChild(lightboxNode());
-  if (state.toast)
-    root.appendChild(toastNode());
+  if (!state.claim && state.toast)
+    root.prepend(toastNode());
   return root;
 }
 
@@ -1189,6 +1414,9 @@ function render() {
     }
   }
   const activeTag = active?.tagName;
+  const previousLightbox = app.querySelector(".lightbox");
+  if (state.lightbox && !previousLightbox)
+    state.previewReturnLabel = active?.getAttribute("aria-label");
   const view = state.claim ? "chat" : "picker";
   const viewChanged = state.lastView != null && state.lastView !== view;
   state.lastView = view;
@@ -1211,7 +1439,7 @@ function render() {
       queueEdit.setSelectionRange(queueEdit.value.length, queueEdit.value.length);
     }
   }
-  if (focusIndex >= 0 && !state.focusTextarea) {
+  if (focusIndex >= 0) {
     const next = ui.querySelectorAll(FOCUSABLE)[focusIndex];
     if (next && next.tagName === activeTag && !next.disabled) {
       next.focus({ preventScroll: true });
@@ -1219,11 +1447,13 @@ function render() {
         next.setSelectionRange(selStart, selEnd);
     }
   }
-  if (state.focusTextarea) {
-    state.focusTextarea = false;
-    const textarea = ui.querySelector("textarea");
-    if (textarea)
-      textarea.focus();
+  if (state.lightbox) {
+    for (const child of ui.children)
+      child.inert = !child.classList.contains("lightbox");
+    ui.querySelector(".lightbox-close").focus({ preventScroll: true });
+  } else if (previousLightbox && state.previewReturnLabel) {
+    Array.from(ui.querySelectorAll("button")).find((button) =>
+      button.getAttribute("aria-label") === state.previewReturnLabel)?.focus({ preventScroll: true });
   }
   fitProjectChips();
 }
@@ -1249,6 +1479,11 @@ window.addEventListener("resize", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (state.lightbox && event.key === "Tab") {
+    event.preventDefault();
+    document.querySelector(".lightbox-close")?.focus();
+    return;
+  }
   if (event.key !== "Escape")
     return;
   if (state.lightbox) {
@@ -1267,25 +1502,56 @@ const THEME_ORDER = ["light", "dark"];
 const THEME_LABEL = { light: "Light", dark: "Dark" };
 
 function applyTheme(theme) {
-  state.theme = THEME_ORDER.includes(theme) ? theme : systemTheme();
+  state.theme = THEME_ORDER.includes(theme) ? theme : "dark";
   document.documentElement.dataset.theme = state.theme;
-}
-
-function systemTheme() {
-  try {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    return "light";
-  }
 }
 
 async function readTheme() {
   try {
     const stored = await chrome.storage?.local?.get?.("theme");
-    return stored?.theme || systemTheme();
+    return stored?.theme || "dark";
   } catch {
-    return systemTheme();
+    return "dark";
   }
+}
+
+async function readSectionPrefs() {
+  try {
+    const stored = await chrome.storage?.local?.get?.("sectionsOpen");
+    const open = stored?.sectionsOpen || {};
+    state.queueOpen = open.queue !== false;
+    state.historyOpen = open.sent !== false;
+  } catch {}
+}
+
+async function writeSectionPrefs() {
+  try {
+    await chrome.storage?.local?.set?.({
+      sectionsOpen: { queue: state.queueOpen, sent: state.historyOpen }
+    });
+  } catch {}
+}
+
+function toggleSection(section) {
+  if (section === "queue")
+    state.queueOpen = !state.queueOpen;
+  else
+    state.historyOpen = !state.historyOpen;
+  void writeSectionPrefs();
+  render();
+}
+
+function sectionToggleNode(section, open) {
+  return h("button", {
+    className: `icon-btn section-toggle${open ? "" : " closed"}`,
+    attrs: {
+      type: "button",
+      "aria-expanded": String(open),
+      "aria-label": open ? "Collapse" : "Expand",
+      title: open ? "Collapse" : "Expand"
+    },
+    on: { click: () => toggleSection(section) }
+  }, [icon("chevron")]);
 }
 
 function themeButtonNode() {
@@ -1312,6 +1578,7 @@ function cycleTheme() {
 
 (async () => {
   applyTheme(await readTheme());
+  await readSectionPrefs();
   await refreshState();
   fetchSessions();
 })();
@@ -1323,6 +1590,7 @@ async function reportVisibility() {
 }
 document.addEventListener("visibilitychange", reportVisibility);
 reportVisibility();
+setInterval(refreshPermissions, 2500);
 
 setInterval(() => {
   if (!state.claim || state.loading || state.pending || document.hidden)
@@ -1337,4 +1605,4 @@ setInterval(() => {
   if (!state.claim || !state.activity || document.hidden)
     return;
   updateActivityClock();
-}, 1000);
+}, WORKING_EMOJI_MS);

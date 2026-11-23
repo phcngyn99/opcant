@@ -1,6 +1,6 @@
 (function () {
   if (window.chrome?.runtime?.id)
-    return; // running as a real extension - leave the real APIs alone
+    return;
 
   const listeners = [];
   let seq = 1;
@@ -36,7 +36,7 @@
   const fakeState = {
     ok: true,
     tab: { id: 1, url: "https://example.com/pricing", title: "Pricing - Example" },
-    claim: null, // null = session picker view; set by connect_tab_to_session
+    claim: null,
     activity: null,
     queue: [],
     history: [],
@@ -131,9 +131,20 @@
       fakeSessions.sessions = fakeSessions.sessions.filter((s) => s.id !== message?.sessionId);
       return { ok: true };
     },
-    panel_start_annotation: () => ({ ok: true }),
-    panel_cancel_selection: () => ({ ok: true, selection: null }),
-    panel_reselect_element: () => ({ ok: true }),
+    panel_permissions: () => ({ ok: true, requests: [] }),
+    panel_permission_reply: () => ({ ok: true }),
+    panel_start_annotation: () => {
+      fakeState.selection = { phase: "hover" };
+      return { ok: true };
+    },
+    panel_cancel_selection: () => {
+      fakeState.selection = null;
+      return { ok: true };
+    },
+    panel_reselect_element: () => {
+      fakeState.selection = { phase: "hover" };
+      return { ok: true };
+    },
     panel_submit_annotation: (message) => {
       if (message?.comment) {
         fakeState.queue.push({
@@ -175,7 +186,7 @@
     sendMessage: async (message) => {
       const handler = responses[message?.type];
       const response = handler ? handler(message) : { ok: true };
-      if (["connect_tab_to_session", "disconnect_tab", "panel_submit_annotation", "clear_queue", "remove_queued_annotation", "send_queued_annotations", "close_session", "panel_cancel_selection"].includes(message?.type))
+      if (["connect_tab_to_session", "disconnect_tab", "panel_submit_annotation", "clear_queue", "remove_queued_annotation", "send_queued_annotations", "close_session", "panel_start_annotation", "panel_reselect_element", "panel_cancel_selection"].includes(message?.type))
         setTimeout(() => listeners.forEach((fn) => fn({ type: "panel_state_changed" })), 0);
       return response;
     }

@@ -1,4 +1,3 @@
-// extension-src/logger.ts
 function logExtension(message, details) {
   if (details === undefined) {
     console.log(`[OpenCode] ${message}`);
@@ -14,7 +13,6 @@ function warnExtension(message, details) {
   console.warn(`[OpenCode] ${message}`, details);
 }
 
-// extension-src/tabs.ts
 async function getActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id)
@@ -22,7 +20,6 @@ async function getActiveTab() {
   return tab;
 }
 
-// extension-src/constants.ts
 var APP_ID = "opencode-chrome-annotation";
 var PORT_START = 39240;
 var PORT_END = 39260;
@@ -30,9 +27,9 @@ var DISCOVERY_TIMEOUT_MS = 200;
 var CONNECTION_CHECK_INTERVAL_MS = 1e4;
 var CONNECTION_STATUS_TIMEOUT_MS = 1200;
 
-// extension-src/side-panel.ts
 var SIDE_PANEL_SUPPORTED = typeof chrome.sidePanel !== "undefined";
 var selectionSessions = new Map();
+var selectionCaptureSlots = [];
 var BROADCAST_MESSAGE_TYPES = new Set([
   "connect_tab_to_session",
   "disconnect_tab",
@@ -85,7 +82,6 @@ function toQueueSummary(entry) {
   };
 }
 
-// extension-src/server-api.ts
 async function fetchJson(url, options = {}) {
   const {
     method = "GET",
@@ -136,8 +132,6 @@ async function discoverInstances() {
   return settled.filter((item) => item.status === "fulfilled").map((item) => item.value);
 }
 async function postJson(baseUrl, path, body) {
-  // Servers answer errors with a non-2xx status and { ok: false, error };
-  // read the body first so the panel shows that message, not "status 400".
   const result = await fetchJson(`${baseUrl}${path}`, {
     method: "POST",
     body: body || {},
@@ -200,7 +194,6 @@ async function checkServerStatus(baseUrl, timeoutMs) {
   }
 }
 
-// extension-src/ui-overlays.ts
 async function injectConnectionOverlay(tabId, openQueue = false) {
   if (SIDE_PANEL_SUPPORTED)
     return;
@@ -596,7 +589,6 @@ async function showSendToast(tabId, message) {
   });
 }
 
-// extension-src/session-picker.ts
 function sessionPickerScript(items, context, currentSessionId) {
   const h = globalThis.__opc_h;
   const makeDockable = globalThis.__opc_makeDockable;
@@ -1030,7 +1022,6 @@ async function showSessionPicker(tabId, sessions, context = { instanceCount: ses
   });
 }
 
-// extension-src/annotation-picker.ts
 function annotationPickerScript() {
   const h = globalThis.__opc_h;
   if (typeof h !== "function") {
@@ -1298,18 +1289,17 @@ async function runAnnotationPicker(tabId) {
   return picked;
 }
 
-// extension-src/side-panel-selection.ts
 async function sendSelectionCommand(tabId, command) {
   try {
-    await chrome.tabs.sendMessage(tabId, { type: command });
-    return true;
+    const response = await chrome.tabs.sendMessage(tabId, { type: command });
+    return response?.ok === true;
   } catch {
     return false;
   }
 }
 async function exitSelectionSession(tabId) {
-  await sendSelectionCommand(tabId, "opc_selection_exit");
   selectionSessions.delete(tabId);
+  await sendSelectionCommand(tabId, "opc_selection_exit");
 }
 async function startSelectionSession(tabId) {
   const tab = await chrome.tabs.get(tabId);
@@ -1327,76 +1317,109 @@ async function startSelectionSession(tabId) {
       error: error instanceof Error ? error.message : String(error)
     });
   }
-  if (selectionSessions.has(tabId)) {
-    const reentered = await sendSelectionCommand(tabId, "opc_selection_reenter");
-    if (reentered) {
-      selectionSessions.set(tabId, { phase: "hover", element: null, viewport: null });
+  if (claimedTabs.get(tabId) !== claim)
+    throw new Error("The connected chat changed. Start annotation again.");
+  await enterSelectionMode(tabId);
+}
+async function enterSelectionMode(tabId) {
+  const previous = selectionSessions.get(tabId);
+  if (previous?.saving)
+    throw new Error("An annotation is being added.");
+  const session = { phase: "hover" };
+  selectionSessions.set(tabId, session);
+  try {
+    if (previous && await sendSelectionCommand(tabId, "opc_selection_reenter"))
       return;
-    }
+    const response = await fetch(chrome.runtime.getURL("vendor/astryx/theme.css"));
+    if (!response.ok)
+      throw new Error("Could not load the annotation theme.");
+    const theme = await response.text();
+    if (selectionSessions.get(tabId) !== session)
+      return;
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["injected/selection.js"]
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (css) => globalThis.__opc_selection?.mount(css),
+      args: [theme]
+    });
+  } catch (error) {
+    if (selectionSessions.get(tabId) === session)
+      selectionSessions.delete(tabId);
+    throw error;
   }
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    files: ["injected/selection.js"]
-  });
-  selectionSessions.set(tabId, { phase: "hover", element: null, viewport: null });
+}
+async function captureSelection(tabId, session) {
+  const now = Date.now();
+  const earliest = selectionCaptureSlots.length === 2 ? selectionCaptureSlots.shift() + 1100 : now;
+  const slot = Math.max(now, earliest, selectionCaptureSlots.at(-1) ?? now);
+  selectionCaptureSlots.push(slot);
+  if (slot > now)
+    await new Promise((resolve) => setTimeout(resolve, slot - now));
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab.active || tab.url !== session.page.url || selectionSessions.get(tabId) !== session)
+    throw new Error("Return to the selected page to capture it.");
+  const shot = await captureWithoutHighlight(tabId, tab.windowId, session);
+  const current = await chrome.tabs.get(tabId);
+  if (!current.active || current.url !== tab.url || selectionSessions.get(tabId) !== session)
+    throw new Error("The page changed during capture. Select the target again.");
+  if (session.element.tag === "viewport")
+    return shot;
+  const padding = session.element.tag === "region" ? 0 : 12;
+  const cropped = await cropScreenshot(tabId, shot, session.element.rect, session.viewport, padding);
+  if (!cropped && session.element.tag === "region")
+    throw new Error("Could not crop the area. Pick it again.");
+  return cropped || shot;
 }
 async function submitPanelAnnotation(tabId, message) {
   const session = selectionSessions.get(tabId);
-  if (!session || session.phase !== "locked" || !session.element)
-    throw new Error("No element is selected");
-  const claim = claimedTabs.get(tabId);
-  if (!claim?.baseUrl || !claim?.sessionId)
-    throw new Error("Tab is not connected to an OpenCode instance");
-  const element = session.element;
-  const viewport = session.viewport;
+  if (session?.phase !== "locked" || !session.element)
+    throw new Error("Select an element or area first.");
+  if (session.saving)
+    throw new Error("An annotation is being added.");
+  const scope = queueScopeForTab(tabId);
+  if (!scope || scope !== session.scope)
+    throw new Error("The connected chat changed. Start annotation again.");
   const comment = typeof message.comment === "string" ? message.comment.trim() : "";
-  await exitSelectionSession(tabId);
-  let dataUrl = session.previewUrl;
-  if (!dataUrl) {
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    const tab = await chrome.tabs.get(tabId);
-    const screenshot = await captureVisibleTabWithTimeout(tab.windowId);
-    const cropped = await cropScreenshot(tabId, screenshot, element.rect, viewport);
-    dataUrl = cropped || screenshot;
-  }
-  logExtension("Captured annotation screenshot from side panel", {
-    tabId,
-    cropped: !!cropped,
-    bytesApprox: Math.round(dataUrl.length * 3 / 4)
-  });
+  session.saving = true;
   try {
-    await annotationQueues.add(tabId, {
-      comment,
-      page: {
-        url: tab.url || "",
-        title: tab.title || ""
-      },
-      element,
-      viewport,
-      screenshot: {
-        mime: "image/png",
-        dataUrl
-      },
-      createdAt: Date.now()
-    });
-  } catch (error) {
-    warnExtension("Failed to persist annotation queue", {
-      tabId,
-      error: error instanceof Error ? error.message : String(error)
-    });
-    await showAnnotationError(tabId, "Annotation queue is full - send or remove queued annotations").catch(() => {});
-    throw new Error("Annotation queue is full - send or remove queued annotations");
+    await session.capture;
+    const dataUrl = session.previewUrl || await captureSelection(tabId, session);
+    if (selectionSessions.get(tabId) !== session || queueScopeForTab(tabId) !== scope)
+      throw new Error("The selection changed. Start annotation again.");
+    session.previewUrl = dataUrl;
+    try {
+      await annotationQueues.add(scope, {
+        comment,
+        page: session.page,
+        element: session.element,
+        viewport: session.viewport,
+        screenshot: { mime: "image/png", dataUrl },
+        createdAt: Date.now()
+      });
+    } catch (error) {
+      warnExtension("Failed to persist annotation queue", {
+        tabId,
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw new Error("Could not save the annotation. Send or remove queued annotations and try again.");
+    }
+  } finally {
+    session.saving = false;
   }
-  logExtension("Annotation queued from side panel", {
-    tabId,
-    selector: element?.selector,
-    commentLength: comment.length
-  });
-  if (message.finish !== true)
-    await startSelectionSession(tabId);
+  if (selectionSessions.get(tabId) !== session)
+    return;
+  if (message.finish === true) {
+    await exitSelectionSession(tabId);
+  } else {
+    selectionSessions.set(tabId, { phase: "hover" });
+    if (!await sendSelectionCommand(tabId, "opc_selection_reenter"))
+      selectionSessions.delete(tabId);
+  }
 }
 
-// extension-src/connection-monitor.ts
 var lastActivityByTab = new Map();
 var panelVisibility = new Map();
 var ACTIVITY_BADGES = {
@@ -1432,7 +1455,6 @@ function notifyActivity(tabId, claim, activity) {
     return;
   if (activity.state !== "done" && activity.state !== "failed")
     return;
-  // The panel already shows a toast for the same transition.
   if (panelVisibility.get(tabId) === true)
     return;
   const chat = claim?.sessionLabel || claim?.sessionId || "your chat";
@@ -1545,7 +1567,6 @@ function createConnectionMonitor({ claimedTabs, removeConnectionOverlay: removeC
   return { ensure, stop, check };
 }
 
-// extension-src/claims-store.ts
 function createClaimsStore() {
   const claims = new Map;
   const storageKey = "opencodeChromeAnnotationClaims";
@@ -1603,10 +1624,6 @@ function createClaimsStore() {
   };
 }
 
-// extension-src/annotation-queue-store.ts
-// Size note: 20 records x 3 snapshots (long comments/classNames) ~= 123KB
-// JSON — well under 500KB, so the 20/tab cap stands. Snapshots never carry
-// screenshot dataUrl bytes (flag only), which is what keeps this bounded.
 var MAX_SEND_HISTORY_PER_TAB = 20;
 function nextSendAttemptId() {
   try {
@@ -1655,9 +1672,6 @@ function createAnnotationQueueStore() {
     };
   }
   function normalizeHistorySnapshot(raw) {
-    // History snapshot shape mirrors toQueueSummary (comment, page, FULL
-    // element incl. full className, viewport, hasScreenshot flag) but is
-    // rebuilt defensively: any screenshot/dataUrl bytes are dropped, never stored.
     if (!raw || typeof raw !== "object")
       return null;
     const rawElement = raw.element && typeof raw.element === "object" ? raw.element : null;
@@ -1694,8 +1708,6 @@ function createAnnotationQueueStore() {
       return null;
     const status = record.status === "sent" || record.status === "partial" || record.status === "failed" ? record.status : "failed";
     const entryIds = Array.isArray(record.entryIds) ? record.entryIds.filter((id) => typeof id === "string" && id) : [];
-    // Legacy records (pre-snapshot) have no snapshots array: default to [] so
-    // Copy renders disabled instead of crashing.
     const snapshots = Array.isArray(record.snapshots) ? record.snapshots.map(normalizeHistorySnapshot).filter(Boolean) : [];
     return {
       attemptId: typeof record.attemptId === "string" && record.attemptId ? record.attemptId : nextSendAttemptId(),
@@ -1736,46 +1748,55 @@ function createAnnotationQueueStore() {
       if (!area)
         return;
       const result = await area.get([storageKey, historyStorageKey, inFlightStorageKey]);
+      const legacyKeyByTab = new Map;
+      for (const [claimedTabId, claim] of claimedTabs.entries())
+        if (claim?.sessionId)
+          legacyKeyByTab.set(Number(claimedTabId), claim.sessionId);
+      const scopeKeyOf = (key) => {
+        const numeric = Number(key);
+        if (Number.isFinite(numeric) && legacyKeyByTab.has(numeric))
+          return legacyKeyByTab.get(numeric);
+        return typeof key === "string" && key ? key : null;
+      };
       const entries = Array.isArray(result?.[storageKey]) ? result[storageKey] : [];
       queues.clear();
       for (const [tabId, list] of entries) {
-        if (!Number.isFinite(Number(tabId)) || !Array.isArray(list))
+        const scope = scopeKeyOf(tabId);
+        if (!scope || !Array.isArray(list))
           continue;
         const normalized = list.map(normalizeEntry).filter(Boolean);
-        if (normalized.length)
-          queues.set(Number(tabId), normalized);
+        if (normalized.length) {
+          const existing = queues.get(scope) || [];
+          queues.set(scope, existing.concat(normalized));
+        }
       }
       const historyEntries = Array.isArray(result?.[historyStorageKey]) ? result[historyStorageKey] : [];
       sendHistory.clear();
       for (const [tabId, list] of historyEntries) {
-        if (!Number.isFinite(Number(tabId)) || !Array.isArray(list))
+        const scope = scopeKeyOf(tabId);
+        if (!scope || !Array.isArray(list))
           continue;
         const normalized = list.map(normalizeHistoryRecord).filter(Boolean).slice(0, MAX_SEND_HISTORY_PER_TAB);
-        if (normalized.length)
-          sendHistory.set(Number(tabId), normalized);
+        if (normalized.length) {
+          const existing = sendHistory.get(scope) || [];
+          sendHistory.set(scope, existing.concat(normalized).slice(0, MAX_SEND_HISTORY_PER_TAB));
+        }
       }
       const inFlightEntries = Array.isArray(result?.[inFlightStorageKey]) ? result[inFlightStorageKey] : [];
       inFlightSends.clear();
       let recovered = false;
-      for (const [tabId, snapshot] of inFlightEntries) {
-        if (!Number.isFinite(Number(tabId)))
+      for (const [scopeKey, snapshot] of inFlightEntries) {
+        const scope = scopeKeyOf(scopeKey);
+        if (!scope)
           continue;
         const normalized = normalizeInFlight(snapshot);
         if (!normalized)
           continue;
-        // A persisted in-flight snapshot with no matching completion means the
-        // worker restarted (or crashed) mid-send. The queue itself was never
-        // destructively cleared, so whatever is still queued is intact: recover
-        // by recording the interruption as a failed/partial attempt instead of
-        // silently losing the batch.
-        const numericTabId = Number(tabId);
-        const queuedIds = new Set((queues.get(numericTabId) || []).map((entry) => entry.id));
+        const queuedIds = new Set((queues.get(scope) || []).map((entry) => entry.id));
         const stillQueued = normalized.entryIds.filter((id) => queuedIds.has(id)).length;
         const delivered = Math.max(0, normalized.totalCount - stillQueued);
-        // Recovery snapshots cover only the still-queued entries (delivered
-        // payloads are already gone); Copy on this attempt copies that subset.
-        const recoverySnapshots = (queues.get(numericTabId) || []).filter((entry) => normalized.entryIds.includes(entry.id)).map(toQueueSummary);
-        pushHistoryRecord(numericTabId, {
+        const recoverySnapshots = (queues.get(scope) || []).filter((entry) => normalized.entryIds.includes(entry.id)).map(toQueueSummary);
+        pushHistoryRecord(scope, {
           attemptId: normalized.attemptId,
           timestamp: normalized.timestamp,
           status: stillQueued === 0 ? "sent" : delivered > 0 ? "partial" : "failed",
@@ -1791,22 +1812,35 @@ function createAnnotationQueueStore() {
         await save();
     },
     list(tabId) {
-      if (tabId === undefined)
+      if (tabId == null)
         return [];
       const list = queues.get(tabId);
       return list ? list.slice() : [];
     },
     async add(tabId, entry) {
+      if (tabId == null)
+        return null;
       const normalized = normalizeEntry(entry);
       if (!normalized)
         return null;
       const list = queues.get(tabId) || [];
       list.push(normalized);
       queues.set(tabId, list);
-      await save();
+      try {
+        await save();
+      } catch (error) {
+        const others = (queues.get(tabId) || []).filter((item) => item.id !== normalized.id);
+        if (others.length)
+          queues.set(tabId, others);
+        else
+          queues.delete(tabId);
+        throw error;
+      }
       return normalized.id;
     },
     async update(tabId, id, patch) {
+      if (tabId == null)
+        return false;
       const list = queues.get(tabId);
       if (!list)
         return false;
@@ -1819,6 +1853,8 @@ function createAnnotationQueueStore() {
       return true;
     },
     async remove(tabId, id) {
+      if (tabId == null)
+        return false;
       const list = queues.get(tabId);
       if (!list)
         return false;
@@ -1833,6 +1869,8 @@ function createAnnotationQueueStore() {
       return true;
     },
     async clear(tabId) {
+      if (tabId == null)
+        return false;
       if (!queues.delete(tabId))
         return false;
       await save();
@@ -1845,32 +1883,46 @@ function createAnnotationQueueStore() {
       return list;
     },
     listHistory(tabId) {
-      if (tabId === undefined)
+      if (tabId == null)
         return [];
       const list = sendHistory.get(tabId);
       return list ? list.slice() : [];
     },
     async clearHistory(tabId) {
-      if (tabId === undefined || !sendHistory.has(tabId))
+      if (tabId == null || !sendHistory.has(tabId))
         return false;
       sendHistory.delete(tabId);
       await save();
       return true;
     },
+    async removeHistoryAttempt(tabId, attemptId) {
+      if (tabId == null || !sendHistory.has(tabId))
+        return false;
+      const list = sendHistory.get(tabId);
+      const next = list.filter((record) => record.attemptId !== attemptId);
+      if (next.length === list.length)
+        return false;
+      if (next.length)
+        sendHistory.set(tabId, next);
+      else
+        sendHistory.delete(tabId);
+      await save();
+      return true;
+    },
     async recordAttempt(tabId, record) {
-      if (tabId === undefined)
+      if (tabId == null)
         return null;
       const stored = pushHistoryRecord(tabId, record);
       await save();
       return stored;
     },
     getInFlight(tabId) {
-      if (tabId === undefined)
+      if (tabId == null)
         return null;
       return inFlightSends.get(tabId) || null;
     },
     async setInFlight(tabId, snapshot) {
-      if (tabId === undefined)
+      if (tabId == null)
         return null;
       const normalized = normalizeInFlight(snapshot);
       if (!normalized)
@@ -1880,7 +1932,7 @@ function createAnnotationQueueStore() {
       return normalized;
     },
     async clearInFlight(tabId) {
-      if (tabId === undefined || !inFlightSends.has(tabId))
+      if (tabId == null || !inFlightSends.has(tabId))
         return false;
       inFlightSends.delete(tabId);
       await save();
@@ -1893,9 +1945,13 @@ function createAnnotationQueueStore() {
   };
 }
 
-// extension-src/background.ts
 var claimedTabs = createClaimsStore();
 var annotationQueues = createAnnotationQueueStore();
+function queueScopeForTab(tabId) {
+  if (tabId === undefined || tabId === null)
+    return null;
+  return claimedTabs.get(tabId)?.sessionId || null;
+}
 var extensionVersion = chrome.runtime.getManifest().version;
 var monitor = createConnectionMonitor({
   claimedTabs,
@@ -1917,6 +1973,8 @@ var MESSAGE_TYPE = {
   CLEAR_HISTORY: "clear_history",
   QUEUE_SHOTS: "queue_shots",
   UPDATE_QUEUE: "update_queue",
+  PANEL_PERMISSIONS: "panel_permissions",
+  PANEL_PERMISSION_REPLY: "panel_permission_reply",
   PANEL_START: "panel_start_annotation",
   PANEL_CANCEL: "panel_cancel_selection",
   PANEL_SUBMIT: "panel_submit_annotation",
@@ -1961,30 +2019,16 @@ async function ensureSiteAccess(tab) {
   }
 }
 async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
-  // Loss-proof send: work from a non-destructive snapshot and remove entries
-  // one-by-one only after each POST succeeds. Any throw — or a worker restart
-  // between snapshot and completion — leaves unsent entries in the store, and
-  // the persisted in-flight snapshot lets restore() recover the attempt.
-  const entries = annotationQueues.list(tab.id);
+  const claim = claimedTabs.get(tab.id);
+  if (!claim?.baseUrl || !claim?.sessionId)
+    throw new Error("Tab is not connected to an OpenCode instance");
+  const scope = claim.sessionId;
+  const entries = annotationQueues.list(scope);
   if (!entries.length)
     return { ok: true, sent: 0 };
-  const claim = claimedTabs.get(tab.id);
-  if (!claim?.baseUrl || !claim?.sessionId) {
-    await annotationQueues.recordAttempt(tab.id, {
-      attemptId: nextSendAttemptId(),
-      timestamp: Date.now(),
-      status: "failed",
-      sentCount: 0,
-      totalCount: entries.length,
-      error: "Tab is not connected to an OpenCode instance",
-      entryIds: entries.map((entry) => entry.id),
-      snapshots: entries.map(toQueueSummary)
-    });
-    throw new Error("Tab is not connected to an OpenCode instance");
-  }
   const attemptId = nextSendAttemptId();
   const timestamp = Date.now();
-  await annotationQueues.setInFlight(tab.id, {
+  await annotationQueues.setInFlight(scope, {
     attemptId,
     timestamp,
     entryIds: entries.map((entry) => entry.id),
@@ -2008,14 +2052,14 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
             screenshot: entry.screenshot
           }
         });
-        await annotationQueues.remove(tab.id, entry.id);
+        await annotationQueues.remove(scope, entry.id);
         sent += 1;
       } catch (error) {
         failure = error instanceof Error ? error : new Error(String(error));
         break;
       }
     }
-    await annotationQueues.clearInFlight(tab.id);
+    await annotationQueues.clearInFlight(scope);
     if (failure) {
       const record = {
         attemptId,
@@ -2027,7 +2071,7 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
         entryIds: entries.map((entry) => entry.id),
         snapshots: entries.map(toQueueSummary)
       };
-      await annotationQueues.recordAttempt(tab.id, record);
+      await annotationQueues.recordAttempt(scope, record);
       warnExtension("Failed to send queued annotations", {
         tabId: tab.id,
         sent,
@@ -2036,7 +2080,7 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
       });
       await showAnnotationError(tab.id, `Failed to send queued annotations (${sent} of ${entries.length} delivered): ${failure.message}`).catch(() => {});
       await injectConnectionOverlay(tab.id, true).catch(() => {});
-      const unsent = annotationQueues.list(tab.id).map(toQueueSummary);
+      const unsent = annotationQueues.list(scope).map(toQueueSummary);
       return { ok: false, sent, failed: entries.length - sent, error: failure.message, unsent, history: record };
     }
     const record = {
@@ -2049,7 +2093,7 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
       entryIds: entries.map((entry) => entry.id),
       snapshots: entries.map(toQueueSummary)
     };
-    await annotationQueues.recordAttempt(tab.id, record);
+    await annotationQueues.recordAttempt(scope, record);
     logExtension("Queued annotations delivered to OpenCode instance", {
       tabId: tab.id,
       baseUrl: claim.baseUrl,
@@ -2060,9 +2104,6 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
     await injectConnectionOverlay(tab.id).catch(() => {});
     return { ok: true, sent, failed: 0, history: record };
   } catch (error) {
-    // Unexpected throw mid-batch: confirmed-sent entries were already removed
-    // one-by-one above, so everything still queued is intact by construction.
-    // Record the attempt so the failure is visible instead of silent.
     const text = error instanceof Error ? error.message : String(error);
     try {
       await annotationQueues.clearInFlight(tab.id);
@@ -2103,20 +2144,39 @@ async function fetchClaimActivity(claim) {
 }
 
 async function runMessageAction(message, tab, sender) {
+  if (message.type === "panel_permissions" || message.type === "panel_permission_reply") {
+    if (sender.url !== chrome.runtime.getURL("sidepanel.html"))
+      throw new Error("Open the side panel to review permissions.");
+    const claim = claimedTabs.get(tab?.id);
+    if (!claim || claim.sessionId !== message.sessionId)
+      throw new Error("Chat is no longer connected.");
+    const scope = { tabId: tab.id, sessionId: claim.sessionId };
+    if (message.type === "panel_permission_reply")
+      return await postJson(claim.baseUrl, "/permissions/reply", {
+        ...scope, requestId: message.requestId, decision: message.decision
+      });
+    const result = await fetchJson(`${claim.baseUrl}/permissions/list`, {
+      method: "POST", body: scope, timeoutMs: 1000, throwOnHttp: false
+    });
+    return { ok: true, requests: result.payload?.requests || [] };
+  }
   if (message.type === "update_queue") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");
     if (typeof message.id !== "string" || !message.id)
       throw new Error("id is required");
     const comment = typeof message.comment === "string" ? message.comment : "";
-    const updated = await annotationQueues.update(tab.id, message.id, { comment });
+    const scope = queueScopeForTab(tab?.id);
+    if (!scope)
+      throw new Error("Tab is not connected to an OpenCode instance");
+    const updated = await annotationQueues.update(scope, message.id, { comment });
     return { ok: true, updated };
   }
   if (message.type === "queue_shots") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");
     const shots = {};
-    for (const entry of annotationQueues.list(tab.id)) {
+    for (const entry of annotationQueues.list(queueScopeForTab(tab?.id))) {
       if (entry?.screenshot?.dataUrl && entry.id)
         shots[entry.id] = entry.screenshot.dataUrl;
     }
@@ -2125,7 +2185,13 @@ async function runMessageAction(message, tab, sender) {
   if (message.type === "clear_history") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");
-    const cleared = await annotationQueues.clearHistory(tab.id);
+    const attemptId = typeof message.attemptId === "string" ? message.attemptId : "";
+    const scope = queueScopeForTab(tab?.id);
+    const cleared = !scope
+      ? false
+      : attemptId
+        ? await annotationQueues.removeHistoryAttempt(scope, attemptId)
+        : await annotationQueues.clearHistory(scope);
     return { ok: true, cleared };
   }
   if (message.type === "panel_visibility") {
@@ -2136,16 +2202,23 @@ async function runMessageAction(message, tab, sender) {
   if (message.type === "panel_get_state") {
     const tabId = tab?.id;
     const claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
+    const scope = queueScopeForTab(tabId);
     const activity = await fetchClaimActivity(claim);
+    const selection = selectionSessions.get(tabId);
     return {
       ok: true,
       tab: tabId !== undefined ? { id: tabId, url: tab.url, title: tab.title } : null,
       claim,
       activity,
-      queue: tabId !== undefined ? annotationQueues.list(tabId).map(toQueueSummary) : [],
-      history: tabId !== undefined ? annotationQueues.listHistory(tabId) : [],
-      inFlight: tabId !== undefined ? annotationQueues.getInFlight(tabId) : null,
-      selection: tabId !== undefined ? selectionSessions.get(tabId) || null : null
+      queue: scope ? annotationQueues.list(scope).map(toQueueSummary) : [],
+      history: scope ? annotationQueues.listHistory(scope) : [],
+      inFlight: scope ? annotationQueues.getInFlight(scope) : null,
+      selection: selection ? {
+        phase: selection.phase,
+        element: selection.element,
+        viewport: selection.viewport,
+        previewUrl: selection.previewUrl
+      } : null
     };
   }
   if (message.type === "connect_tab_to_session") {
@@ -2185,18 +2258,8 @@ async function runMessageAction(message, tab, sender) {
   if (message.type === "panel_reselect_element") {
     if (!tab.id)
       throw new Error("No active tab found");
-    const reentered = await sendSelectionCommand(tab.id, "opc_selection_reenter");
-    if (reentered) {
-      const session = selectionSessions.get(tab.id);
-      if (session) {
-        session.phase = "hover";
-        session.element = null;
-        session.viewport = null;
-      }
-    } else {
-      selectionSessions.delete(tab.id);
-      await startSelectionSession(tab.id);
-    }
+    if (selectionSessions.has(tab.id))
+      await enterSelectionMode(tab.id);
     return { ok: true };
   }
   if (message.type === "panel_submit_annotation") {
@@ -2206,25 +2269,28 @@ async function runMessageAction(message, tab, sender) {
     return { ok: true };
   }
   if (message.type === "selection_pick") {
-    const selectionTabId = sender?.tab?.id;
-    const session = selectionTabId !== undefined ? selectionSessions.get(selectionTabId) : null;
-    if (session) {
-      session.phase = "locked";
-      session.element = message.element || null;
-      session.viewport = message.viewport || null;
-      try {
-        const tab = await chrome.tabs.get(selectionTabId);
-        const shot = await captureVisibleTabWithTimeout(tab.windowId);
-        const cropped = await cropScreenshot(selectionTabId, shot, session.element?.rect, session.viewport);
-        session.previewUrl = cropped || shot || null;
-      } catch (error) {
-        warnExtension("Preview capture failed", {
-          tabId: selectionTabId,
-          error: error instanceof Error ? error.message : String(error)
-        });
-      }
-    }
-    return { ok: true, preview: Boolean(session?.previewUrl) };
+    const tabId = sender?.tab?.id;
+    const session = selectionSessions.get(tabId);
+    const scope = queueScopeForTab(tabId);
+    const reposition = message.reposition === true && session?.phase === "locked" && session.scope === scope
+      && !session.saving && session.element.tag === "region" && message.element?.tag === "region";
+    if (!scope || (session?.phase !== "hover" && !reposition) || !message.element?.rect)
+      throw new Error("Start annotation mode before selecting a target.");
+    session.phase = "locked";
+    session.element = message.element;
+    session.previewUrl = null;
+    session.viewport = message.viewport;
+    session.page = { url: sender.tab.url || "", title: sender.tab.title || "" };
+    session.scope = scope;
+    broadcastPanelChanged();
+    session.capture = captureSelection(tabId, session).then((previewUrl) => {
+      session.previewUrl = previewUrl;
+    }).catch((error) => {
+      if (selectionSessions.get(tabId) === session)
+        warnExtension("Preview capture failed", { tabId, error: error.message });
+    });
+    await session.capture;
+    return { ok: true, preview: Boolean(session.previewUrl) };
   }
   if (message.type === "selection_cancel" || message.type === "selection_exited") {
     const selectionTabId = sender?.tab?.id;
@@ -2259,34 +2325,33 @@ async function runMessageAction(message, tab, sender) {
     if (!tab.id)
       throw new Error("No active tab found");
     await injectConnectionOverlay(tab.id, true);
-    return { ok: true, queued: annotationQueues.list(tab.id).length };
+    return { ok: true, queued: annotationQueues.list(queueScopeForTab(tab.id)).length };
   }
   if (message.type === "remove_queued_annotation") {
     if (!tab.id)
       throw new Error("No active tab found");
-    await annotationQueues.remove(tab.id, message.id);
+    await annotationQueues.remove(queueScopeForTab(tab.id), message.id);
     await injectConnectionOverlay(tab.id, true);
     return { ok: true };
   }
   if (message.type === "clear_queue") {
     if (!tab.id)
       throw new Error("No active tab found");
-    const hadEntries = annotationQueues.list(tab.id).length > 0;
-    await annotationQueues.clear(tab.id);
+    const scope = queueScopeForTab(tab.id);
+    const hadEntries = annotationQueues.list(scope).length > 0;
+    await annotationQueues.clear(scope);
     await injectConnectionOverlay(tab.id, hadEntries);
     return { ok: true };
   }
   if (message.type === "send_queued_annotations") {
     if (!tab.id)
       throw new Error("No active tab found");
-    // The side panel shows its own toast, so only toast in the page when the
-    // send came from the in-page queue panel.
     return await sendQueuedAnnotations(tab, { pageToast: Boolean(sender?.tab) });
   }
   if (message.type === "get_queue_for_copy") {
     if (!tab.id)
       throw new Error("No active tab found");
-    const annotations = annotationQueues.list(tab.id).map(toQueueSummary);
+    const annotations = annotationQueues.list(queueScopeForTab(tab.id)).map(toQueueSummary);
     const screenshotsRetained = annotations.filter((entry) => entry.hasScreenshot).length;
     return { ok: true, annotations, screenshotsRetained };
   }
@@ -2297,7 +2362,10 @@ async function runMessageAction(message, tab, sender) {
 }
 async function handleMessage(message, sender) {
   let tab = null;
-  if (Number.isFinite(message?.tabId)) {
+  const fromPage = sender.tab?.id && !sender.tab.url?.startsWith(chrome.runtime.getURL(""));
+  if (fromPage && ["panel_submit_annotation", "panel_reselect_element"].includes(message.type))
+    tab = sender.tab;
+  if (!tab && Number.isFinite(message?.tabId)) {
     try {
       tab = await chrome.tabs.get(message.tabId);
     } catch {
@@ -2319,7 +2387,7 @@ async function handleMessage(message, sender) {
         error: text
       });
     }
-    if (tab?.id)
+    if (tab?.id && !(fromPage && ["panel_submit_annotation", "panel_reselect_element", "selection_pick"].includes(message.type)))
       await showAnnotationError(tab.id, text).catch(() => {});
     return { ok: false, error: text };
   }
@@ -2371,9 +2439,7 @@ async function disconnectTab(tab) {
     }
   }
   claimedTabs.delete(tab.id);
-  // Preserve the annotation queue + send history across disconnects: a
-  // disconnect during a failing period must not discard unsent work. Entries
-  // stay queued (with screenshots) for retry or copy once the tab reconnects.
+  await exitSelectionSession(tab.id);
   await removeConnectionOverlay(tab.id);
   broadcastPanelChanged();
   if (!claimedTabs.size())
@@ -2384,7 +2450,7 @@ async function disconnectTab(tab) {
   });
   return true;
 }
-async function cropScreenshot(tabId, dataUrl, rect, viewport) {
+async function cropScreenshot(tabId, dataUrl, rect, viewport, padding = 12) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
@@ -2394,12 +2460,25 @@ async function cropScreenshot(tabId, dataUrl, rect, viewport) {
     const results = await chrome.scripting.executeScript({
       target: { tabId },
       world: "ISOLATED",
-      func: (source, rectArg, viewportArg) => globalThis.__opc_cropDataUrl(source, rectArg, viewportArg, 12),
-      args: [dataUrl, rect, viewport]
+      func: (source, rectArg, viewportArg, pad) => globalThis.__opc_cropDataUrl(source, rectArg, viewportArg, pad),
+      args: [dataUrl, rect, viewport, padding]
     });
     return results[0]?.result || null;
   } catch {
     return null;
+  }
+}
+async function captureWithoutHighlight(tabId, windowId, session) {
+  if (!await sendSelectionCommand(tabId, "opc_selection_hide_highlight"))
+    throw new Error("The selection is unavailable. Select the target again.");
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  try {
+    if (selectionSessions.get(tabId) !== session || !(await chrome.tabs.get(tabId)).active)
+      throw new Error("Return to the selected page to capture it.");
+    return await captureVisibleTabWithTimeout(windowId);
+  } finally {
+    if (selectionSessions.get(tabId) === session)
+      await sendSelectionCommand(tabId, "opc_selection_show_highlight");
   }
 }
 async function captureVisibleTabWithTimeout(windowId, timeoutMs = 1e4) {
@@ -2452,7 +2531,7 @@ async function startAnnotationMode(tabOverride) {
       bytesApprox: Math.round(dataUrl.length * 3 / 4)
     });
     try {
-      await annotationQueues.add(tab.id, {
+      await annotationQueues.add(claim.sessionId, {
         comment: picked.comment || "",
         page: {
           url: tab.url || "",
@@ -2486,16 +2565,14 @@ async function startAnnotationMode(tabOverride) {
   return { cancelled: false, queued };
 }
 chrome.tabs.onRemoved.addListener((tabId) => {
+  selectionSessions.delete(tabId);
   claimedTabs.delete(tabId);
-  // Preserve the annotation queue + send history when a tab closes: tab IDs
-  // are never reused within a browser session, so retained entries cannot be
-  // confused with a new tab, and a failing send period must not silently drop
-  // unsent work. Retained data lives in session storage and clears with the
-  // browser session.
   if (!claimedTabs.size())
     monitor.stop();
 });
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status === "loading" && selectionSessions.delete(tabId))
+    broadcastPanelChanged();
   if (changeInfo.status !== "complete")
     return;
   const claim = claimedTabs.get(tabId);
@@ -2567,9 +2644,8 @@ chrome.commands?.onCommand.addListener(async (command) => {
       await showSessionPicker(tab.id, sessions, context, claimedTabs.get(tab.id)?.sessionId);
     }
     if (command === "annotate-element") {
-      // Give the panel a moment to mount before asking the page for a pick.
       setTimeout(() => {
-        startSelectionSession(tab.id).catch((error) => {
+        startSelectionSession(tab.id).then(broadcastPanelChanged).catch((error) => {
           warnExtension("Shortcut could not start selection", {
             tabId: tab.id,
             error: error instanceof Error ? error.message : String(error)
