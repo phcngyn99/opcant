@@ -25,15 +25,22 @@ async function connectSession(session) {
     return;
   state.connectingId = session.id;
   render();
+  let failed = false;
   try {
     const response = await sendPanelMessage({ type: "connect_tab_to_session", session });
-    if (!response?.ok)
+    if (!response?.ok) {
+      failed = true;
       toast("error", response?.error || "Failed to connect");
+    }
   } catch (error) {
+    failed = true;
     toast("error", error?.message || String(error));
   }
   state.connectingId = null;
-  render();
+  if (failed)
+    await fetchSessions();
+  else
+    render();
 }
 
 function sortedSessionGroups(sessionList) {
