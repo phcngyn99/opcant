@@ -84,6 +84,8 @@ const sandbox = {
   fetch: async (url, options = {}) => {
     const request = JSON.parse(options.body || "{}");
     if (String(url).endsWith("/annotation")) annotationBodies.push(request);
+    if (String(url).includes("/activity?sessionId="))
+      return { ok: true, status: 200, json: async () => ({ ok: true, activity: null, activityInstanceId: "plugin-test", executionId: 0 }) };
     if (String(url).endsWith("/session/ensure-target"))
       return { ok: true, status: 200, json: async () => ({ ok: true, sessionId: "sub-resend" }) };
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -109,37 +111,85 @@ const mixed = {
   timestamp: 100,
   status: "sent",
   targetSessionIds: ["main", "sub"],
+  targetSentAt: { main: 100, sub: 100 },
+  targetExecutionIds: {
+    main: { instanceId: "plugin-a", executionId: 8 },
+    sub: { instanceId: "plugin-a", executionId: 3 }
+  },
+  targetTaskCounts: { main: 2, sub: 1 },
   executionStates: {}
 };
 const firstPass = sandbox.reconcileHistoryRecords([mixed], {
-  main: { state: "done", updatedAt: 150 },
-  sub: { state: "working", updatedAt: 140 }
+  main: { state: "done", updatedAt: 150, instanceId: "plugin-a", executionId: 9 },
+  sub: { state: "working", updatedAt: 140, instanceId: "plugin-a", executionId: 4 }
 });
 assert.equal(firstPass[0].completedAt, null, "one completed target does not complete a mixed batch");
-const allDone = sandbox.reconcileHistoryRecords(firstPass, {
-  main: { state: "done", updatedAt: 150 },
-  sub: { state: "done", updatedAt: 180 }
+const mainStarted = sandbox.reconcileHistoryRecords(firstPass, {
+  main: { state: "working", updatedAt: 160, instanceId: "plugin-a", executionId: 9 },
+  sub: { state: "working", updatedAt: 160, instanceId: "plugin-a", executionId: 4 }
+});
+const allDone = sandbox.reconcileHistoryRecords(mainStarted, {
+  main: { state: "done", updatedAt: 200, instanceId: "plugin-a", executionId: 10 },
+  sub: { state: "done", updatedAt: 180, instanceId: "plugin-a", executionId: 4 }
 });
 assert.ok(allDone[0].completedAt, "all completed targets mark the batch done");
+const priorRunDone = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "prior" }], {
+  main: { state: "done", updatedAt: 150, instanceId: "plugin-a", executionId: 8 },
+  sub: { state: "done", updatedAt: 160, instanceId: "plugin-a", executionId: 3 }
+});
+assert.equal(priorRunDone[0].completedAt, null, "a completion without post-send work start does not complete the batch");
+const fastCompletion = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "fast" }], {
+  main: { state: "done", updatedAt: 175, instanceId: "plugin-a", executionId: 10 },
+  sub: { state: "done", updatedAt: 180, instanceId: "plugin-a", executionId: 4 }
+});
+assert.ok(fastCompletion[0].completedAt, "execution ID marks completion even when polling misses working");
+const restartedPlugin = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "restart" }], {
+  main: { state: "done", updatedAt: 175, instanceId: "plugin-b", executionId: 2 },
+  sub: { state: "done", updatedAt: 180, instanceId: "plugin-b", executionId: 1 }
+});
+assert.ok(restartedPlugin[0].completedAt, "new plugin instance execution IDs remain comparable after restart");
 const stale = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "stale" }], {
-  main: { state: "done", updatedAt: 99 },
-  sub: { state: "done", updatedAt: 99 }
+  main: { state: "done", updatedAt: 99, instanceId: "plugin-a", executionId: 8 },
+  sub: { state: "done", updatedAt: 99, instanceId: "plugin-a", executionId: 3 }
 });
 assert.equal(stale[0].completedAt, null, "activity older than the sent batch does not complete it");
 for (const state of ["failed", "cancelled"]) {
-  const result = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: state }], {
-    main: { state, updatedAt: 180 },
-    sub: { state: "done", updatedAt: 190 }
+  const earlyFailure = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: `early-${state}` }], {
+    main: { state, updatedAt: 130, instanceId: "plugin-a", executionId: 9 },
+    sub: { state: "working", updatedAt: 130, instanceId: "plugin-a", executionId: 4 }
+  });
+  const laterDoneAfterEarlyFailure = sandbox.reconcileHistoryRecords(earlyFailure, {
+    main: { state: "done", updatedAt: 300, instanceId: "plugin-a", executionId: 10 },
+    sub: { state: "done", updatedAt: 300, instanceId: "plugin-a", executionId: 5 }
+  });
+  assert.equal(laterDoneAfterEarlyFailure[0].completedAt, null, `${state} is terminal even before a work-start observation`);
+  const started = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: state }], {
+    main: { state: "working", updatedAt: 150, instanceId: "plugin-a", executionId: 9 },
+    sub: { state: "working", updatedAt: 150, instanceId: "plugin-a", executionId: 4 }
+  });
+  const result = sandbox.reconcileHistoryRecords(started, {
+    main: { state, updatedAt: 180, instanceId: "plugin-a", executionId: 9 },
+    sub: { state: "done", updatedAt: 190, instanceId: "plugin-a", executionId: 4 }
   });
   assert.equal(result[0].completedAt, null, `${state} target does not mark the batch done`);
   const laterDone = sandbox.reconcileHistoryRecords(result, {
-    main: { state: "done", updatedAt: 250 },
-    sub: { state: "done", updatedAt: 260 }
+    main: { state: "done", updatedAt: 250, instanceId: "plugin-a", executionId: 10 },
+    sub: { state: "done", updatedAt: 260, instanceId: "plugin-a", executionId: 4 }
   });
   assert.equal(laterDone[0].completedAt, null, `${state} remains terminal after a later session completion`);
 }
 const legacy = sandbox.reconcileHistoryRecords([{ attemptId: "legacy", timestamp: 100, status: "sent" }], {});
 assert.equal(legacy[0].completedAt, undefined, "legacy records without targets remain in progress");
+const missingBaseline = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "missing-baseline", targetExecutionIds: {} }], {
+  main: { state: "done", updatedAt: 300, instanceId: "plugin-a", executionId: 99 },
+  sub: { state: "done", updatedAt: 300, instanceId: "plugin-a", executionId: 99 }
+});
+assert.equal(missingBaseline[0].completedAt, null, "activity without a send baseline does not complete a batch");
+
+const pluginSource = fs.readFileSync(new URL("../plugin/v2/index.js", import.meta.url), "utf8");
+assert.ok(pluginSource.includes("const activityInstanceId = randomUUID()"), "plugin activity instance is unique per restart");
+assert.ok(pluginSource.includes("executionId: activity?.executionId || 0"), "activity endpoint exposes a baseline when session has no prior run");
+assert.ok(pluginSource.includes("Number(previous?.executionId) || 0) + 1"), "execution ID increments on each run start");
 
 const scope = "session-replay";
 const screenshot = "data:image/png;base64,ORIGINAL";
@@ -225,7 +275,27 @@ await annotationQueues.add(scope, {
   comment: "leave queued",
   element: { selector: "#other", tag: "div" }
 });
+await annotationQueues.recordAttempt(scope, {
+  attemptId: "attempt-active",
+  timestamp: 210,
+  status: "sent",
+  sentCount: 1,
+  totalCount: 1,
+  targetSessionIds: [scope],
+  targetSentAt: { [scope]: 210 },
+  targetExecutionIds: { [scope]: { instanceId: "plugin-test", executionId: 0 } },
+  targetTaskCounts: { [scope]: 1 },
+  entryIds: ["entry-active"],
+  snapshots: [{ id: "entry-active", comment: "active prompt", targetMode: "main" }]
+});
 annotationBodies.length = 0;
+await assert.rejects(
+  sandbox.resendDoneAnnotation({ id: tab }, "attempt-resend", "entry-resend", "edited prompt"),
+  /previous batch/,
+  "resend waits while the target has unresolved work"
+);
+assert.equal(annotationBodies.length, 0, "busy resend posts no annotation");
+await annotationQueues.removeHistoryAttempt(scope, "attempt-active");
 const resend = await sandbox.resendDoneAnnotation({ id: tab }, "attempt-resend", "entry-resend", "edited prompt");
 assert.equal(resend.ok, true, "selected completed annotation resends");
 assert.equal(annotationBodies.length, 1, "resend posts one annotation");

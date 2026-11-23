@@ -29,6 +29,9 @@ for port in $(seq 39240 39260); do
 done
 ```
 
+Restart OpenCode after changing plugin code so the activity endpoint reports
+execution IDs for Done tracking.
+
 The bundled plugin reports the app ID `opencode-chrome-annotation` and includes
 `activities` in its status response.
 
@@ -84,6 +87,8 @@ Menus and controls:
 - **Done** holds a sent batch after every target chat reports completion. Use
   the pencil to edit one prompt, then **Resend** sends it with its original
   screenshot. **Esc** or **Cancel** closes the edit.
+- Sending waits while the target chat is busy or has an unfinished batch.
+  Notes stay queued so each batch can keep its own completion state.
 - Dark is the default. The theme button switches the panel and page controls
   between light and dark.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts

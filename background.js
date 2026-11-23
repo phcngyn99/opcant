@@ -1707,25 +1707,47 @@ function reconcileHistoryRecords(records, activities = {}) {
     const targetSessionIds = Array.isArray(record?.targetSessionIds)
       ? [...new Set(record.targetSessionIds.filter((id) => typeof id === "string" && id))]
       : [];
-    if (record?.status !== "sent" || !targetSessionIds.length || record.completedAt)
+    if (!["sent", "partial"].includes(record?.status) || !targetSessionIds.length || record.completedAt)
       return record;
     const executionStates = { ...(record.executionStates || {}) };
     for (const sessionId of targetSessionIds) {
-      if (["failed", "cancelled"].includes(executionStates[sessionId]?.state))
+      const sentAt = Number(record.targetSentAt?.[sessionId]) || Number(record.timestamp) || 0;
+      const baseline = record.targetExecutionIds?.[sessionId];
+      if (!baseline || typeof baseline.instanceId !== "string" || !Number.isInteger(baseline.executionId))
+        continue;
+      const taskCount = Number.isInteger(record.targetTaskCounts?.[sessionId])
+        ? record.targetTaskCounts[sessionId]
+        : 1;
+      let previous = executionStates[sessionId];
+      if (previous && ["failed", "cancelled"].includes(previous.state))
         continue;
       const activity = activities[sessionId];
       const updatedAt = typeof activity?.updatedAt === "number" ? activity.updatedAt : Date.parse(activity?.updatedAt || "");
-      const sentAt = Number(record.timestamp) || 0;
-      if (!activity?.state || !Number.isFinite(updatedAt) || updatedAt < sentAt)
+      const executionId = activity?.executionId;
+      const instanceId = activity?.instanceId;
+      const isNewExecution = typeof instanceId === "string" && Number.isInteger(executionId)
+        && (instanceId === baseline.instanceId ? executionId > baseline.executionId : executionId > 0);
+      const finalExecutionId = instanceId === baseline.instanceId
+        ? baseline.executionId + taskCount
+        : taskCount;
+      if (!activity?.state || !Number.isFinite(updatedAt) || updatedAt < sentAt || !isNewExecution)
         continue;
-      executionStates[sessionId] = { state: activity.state, updatedAt };
+      if (["failed", "cancelled"].includes(activity.state)) {
+        executionStates[sessionId] = { state: activity.state, updatedAt, instanceId, executionId };
+      } else if (activity.state === "working") {
+        executionStates[sessionId] = { state: "working", updatedAt, instanceId, executionId };
+      } else if (activity.state === "done" && updatedAt >= sentAt && executionId >= finalExecutionId) {
+        executionStates[sessionId] = { state: "done", updatedAt, instanceId, executionId };
+      } else if (activity.state === "queued") {
+        executionStates[sessionId] = { state: "queued", updatedAt, instanceId, executionId };
+      }
     }
     const allDone = targetSessionIds.every((sessionId) => executionStates[sessionId]?.state === "done");
     const completionTimes = targetSessionIds.map((sessionId) => executionStates[sessionId]?.updatedAt || 0);
     return {
       ...record,
       executionStates,
-      completedAt: allDone ? Math.max(...completionTimes) : null
+      completedAt: record.status === "sent" && allDone ? Math.max(...completionTimes) : record.completedAt || null
     };
   });
 }
@@ -1824,7 +1846,34 @@ function createAnnotationQueueStore() {
         if (!targetSessionIds.includes(sessionId) || !activity || typeof activity.state !== "string")
           continue;
         const updatedAt = typeof activity.updatedAt === "number" ? activity.updatedAt : Date.parse(activity.updatedAt || "");
-        executionStates[sessionId] = { state: activity.state, updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0 };
+        executionStates[sessionId] = {
+          state: activity.state,
+          updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
+          instanceId: typeof activity.instanceId === "string" ? activity.instanceId : undefined,
+          executionId: Number.isInteger(activity.executionId) ? activity.executionId : undefined
+        };
+      }
+    }
+    const targetSentAt = {};
+    if (record.targetSentAt && typeof record.targetSentAt === "object") {
+      for (const [sessionId, value] of Object.entries(record.targetSentAt)) {
+        const sentAt = typeof value === "number" ? value : Date.parse(value || "");
+        if (targetSessionIds.includes(sessionId) && Number.isFinite(sentAt))
+          targetSentAt[sessionId] = sentAt;
+      }
+    }
+    const targetExecutionIds = {};
+    if (record.targetExecutionIds && typeof record.targetExecutionIds === "object") {
+      for (const [sessionId, baseline] of Object.entries(record.targetExecutionIds)) {
+        if (targetSessionIds.includes(sessionId) && typeof baseline?.instanceId === "string" && Number.isInteger(baseline.executionId))
+          targetExecutionIds[sessionId] = { instanceId: baseline.instanceId, executionId: baseline.executionId };
+      }
+    }
+    const targetTaskCounts = {};
+    if (record.targetTaskCounts && typeof record.targetTaskCounts === "object") {
+      for (const [sessionId, count] of Object.entries(record.targetTaskCounts)) {
+        if (targetSessionIds.includes(sessionId) && Number.isInteger(count) && count > 0)
+          targetTaskCounts[sessionId] = count;
       }
     }
     return {
@@ -1837,6 +1886,9 @@ function createAnnotationQueueStore() {
       entryIds,
       snapshots,
       targetSessionIds,
+      targetSentAt,
+      targetExecutionIds,
+      targetTaskCounts,
       executionStates,
       completedAt: Number.isFinite(record.completedAt) ? record.completedAt : null
     };
@@ -2211,7 +2263,22 @@ async function deliverQueueEntries(tab, claim, scope, sessionId, entries) {
   }
   return { sent, failure };
 }
-async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
+var activeSendScopes = new Set;
+async function sendQueuedAnnotations(tab, options = {}) {
+  const claim = claimedTabs.get(tab?.id);
+  const scope = claim?.sessionId;
+  if (scope && activeSendScopes.has(scope))
+    throw new Error("A send is already running for this target");
+  if (scope)
+    activeSendScopes.add(scope);
+  try {
+    return await sendQueuedAnnotationsUnlocked(tab, options);
+  } finally {
+    if (scope)
+      activeSendScopes.delete(scope);
+  }
+}
+async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
   const claim = claimedTabs.get(tab.id);
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
@@ -2246,6 +2313,9 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
       subagent: entries.filter((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
     };
     const targets = { main: claim.sessionId, subagent: null };
+    const targetSentAt = {};
+    const targetExecutionIds = {};
+    const targetTaskCounts = {};
     if (groups.subagent.length) {
       try {
         targets.subagent = await ensureSendTarget(claim, "subagent");
@@ -2254,6 +2324,7 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
         errors.push(error instanceof Error ? error.message : String(error));
       }
     }
+    const currentHistory = await reconcileSentHistory(scope, claim);
     for (const mode of ["main", "subagent"]) {
       const group = groups[mode];
       if (!group.length)
@@ -2265,8 +2336,39 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
         errors.push("Main session is not available");
         continue;
       }
+      const targetBusy = currentHistory.some((record) => {
+        if (!["sent", "partial"].includes(record?.status) || !(record.targetSessionIds || []).includes(sessionId))
+          return false;
+        if (record.completedAt)
+          return false;
+        return !["done", "failed", "cancelled"].includes(record.executionStates?.[sessionId]?.state);
+      });
+      if (targetBusy) {
+        errors.push("Wait for the previous batch on this target to finish before sending more");
+        continue;
+      }
+      const baselineActivity = await fetchSessionActivity(claim, sessionId);
+      if (typeof baselineActivity?.instanceId !== "string" || !Number.isInteger(baselineActivity.executionId)) {
+        errors.push("Restart the OpenCode plugin to enable Done tracking");
+        continue;
+      }
+      if (["working", "queued"].includes(baselineActivity.state)) {
+        errors.push("Wait until OpenCode is idle before sending to this target");
+        continue;
+      }
+      targetExecutionIds[sessionId] = {
+        instanceId: baselineActivity.instanceId,
+        executionId: baselineActivity.executionId
+      };
+      targetSentAt[sessionId] = Date.now();
       const result = await deliverQueueEntries(tab, claim, scope, sessionId, group);
       sent += result.sent;
+      if (result.sent > 0)
+        targetTaskCounts[sessionId] = result.sent;
+      else {
+        delete targetSentAt[sessionId];
+        delete targetExecutionIds[sessionId];
+      }
       if (result.failure)
         errors.push(result.failure.message);
     }
@@ -2282,6 +2384,11 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
         totalCount: entries.length,
         error: errorText || "Failed to send queued annotations",
         entryIds: entries.map((entry) => entry.id),
+        targetSessionIds: [...new Set(Object.keys(targetSentAt))],
+        targetSentAt,
+        targetExecutionIds,
+        targetTaskCounts,
+        executionStates: {},
         snapshots: entries.map(toQueueSummary)
       };
       await annotationQueues.recordAttempt(scope, record);
@@ -2304,7 +2411,10 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
       totalCount: entries.length,
       error: "",
       entryIds: entries.map((entry) => entry.id),
-      targetSessionIds: [...new Set([targets.main, targets.subagent].filter(Boolean))],
+      targetSessionIds: [...new Set(Object.keys(targetSentAt))],
+      targetSentAt,
+      targetExecutionIds,
+      targetTaskCounts,
       executionStates: {},
       snapshots: entries.map(toQueueSummary)
     };
@@ -2340,6 +2450,20 @@ async function sendQueuedAnnotations(tab, { pageToast = true } = {}) {
 }
 async function resendDoneAnnotation(tab, attemptId, entryId, comment) {
   const claim = claimedTabs.get(tab?.id);
+  const scope = claim?.sessionId;
+  if (scope && activeSendScopes.has(scope))
+    throw new Error("A send is already running for this target");
+  if (scope)
+    activeSendScopes.add(scope);
+  try {
+    return await resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment);
+  } finally {
+    if (scope)
+      activeSendScopes.delete(scope);
+  }
+}
+async function resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment) {
+  const claim = claimedTabs.get(tab?.id);
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
   const scope = claim.sessionId;
@@ -2356,8 +2480,28 @@ async function resendDoneAnnotation(tab, attemptId, entryId, comment) {
     throw new Error("Sub target is not available");
   if (targetMode === "subagent")
     rememberTrackedSession(tab.id, sessionId);
+  const currentHistory = await reconcileSentHistory(scope, claim);
+  const targetBusy = currentHistory.some((item) => {
+    if (!["sent", "partial"].includes(item?.status) || !(item.targetSessionIds || []).includes(sessionId))
+      return false;
+    if (item.completedAt)
+      return false;
+    return !["done", "failed", "cancelled"].includes(item.executionStates?.[sessionId]?.state);
+  });
+  if (targetBusy)
+    throw new Error("Wait for the previous batch on this target to finish before resending");
   const nextAttemptId = nextSendAttemptId();
   const timestamp = Date.now();
+  const baselineActivity = await fetchSessionActivity(claim, sessionId);
+  if (typeof baselineActivity?.instanceId !== "string" || !Number.isInteger(baselineActivity.executionId))
+    throw new Error("Restart the OpenCode plugin to enable Done tracking");
+  if (["working", "queued"].includes(baselineActivity.state))
+    throw new Error("Wait until OpenCode is idle before resending to this target");
+  const targetSentAt = { [sessionId]: Date.now() };
+  const targetExecutionIds = {
+    [sessionId]: { instanceId: baselineActivity.instanceId, executionId: baselineActivity.executionId }
+  };
+  const targetTaskCounts = { [sessionId]: 1 };
   const screenshot = {
     mime: dataUrl.match(/^data:([^;,]+)/)?.[1] || "image/png",
     dataUrl
@@ -2387,6 +2531,9 @@ async function resendDoneAnnotation(tab, attemptId, entryId, comment) {
       error: "",
       entryIds: [entryId],
       targetSessionIds: [sessionId],
+      targetSentAt,
+      targetExecutionIds,
+      targetTaskCounts,
       executionStates: {},
       snapshots: [{ ...snapshot, comment: prompt, hasScreenshot: true }]
     });
@@ -2427,10 +2574,16 @@ async function fetchSessionActivity(claim, sessionId) {
   const url = `${claim.baseUrl}/activity?sessionId=${encodeURIComponent(sessionId)}`;
   try {
     const response = await fetchJson(url, { timeoutMs: 800, throwOnHttp: false });
-    const activity = response?.payload?.activity;
-    if (!activity?.state)
+    const payload = response?.payload;
+    if (!payload)
       return null;
-    return { state: activity.state, updatedAt: activity.updatedAt || activity.since || null };
+    const activity = payload.activity;
+    return {
+      state: activity?.state || null,
+      updatedAt: activity?.updatedAt || activity?.since || null,
+      instanceId: activity?.instanceId || payload.activityInstanceId || null,
+      executionId: Number.isInteger(activity?.executionId) ? activity.executionId : Number.isInteger(payload.executionId) ? payload.executionId : null
+    };
   } catch {
     return null;
   }
@@ -2441,7 +2594,7 @@ async function reconcileSentHistory(scope, claim) {
   const history = annotationQueues.listHistory(scope);
   const targetSessionIds = new Set;
   for (const record of history) {
-    if (record?.status !== "sent" || record.completedAt)
+    if (!["sent", "partial"].includes(record?.status) || record.completedAt)
       continue;
     for (const sessionId of record.targetSessionIds || []) {
       const state = record.executionStates?.[sessionId]?.state;

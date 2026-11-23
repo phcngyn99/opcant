@@ -59,6 +59,8 @@ The extension cannot start OpenCode itself.
 7. **Done** keeps each sent batch until all target sessions report completion.
    Edit a completed prompt with the pencil, then resend it with its original
    screenshot.
+   Send waits when the target chat is busy or the same target has a running
+   batch; queued notes stay available until it is idle.
 
 While picking, the panel shows a centered **Done** button. Composer and mode
 menu clamp to the viewport on small screens. To do and In progress have

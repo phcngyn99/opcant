@@ -4,7 +4,7 @@
 
 **Goal:** Fix the Add composer layout and add a durable Done section where completed send batches can be edited and resent with their original screenshots.
 
-**Architecture:** Keep send metadata in the existing queue/history store and store replay screenshots in extension IndexedDB. Attach Main/Sub session IDs to each successful send batch, reconcile each target’s OpenCode activity into durable execution state, and move batches to Done only when every target finishes. Resend a selected saved annotation through the existing delivery logic without sending unrelated To do items.
+**Architecture:** Keep send metadata in the existing queue/history store and store replay screenshots in extension IndexedDB. Attach Main/Sub session IDs and baseline execution IDs to each send batch, reconcile each target’s OpenCode activity into durable execution state, and move batches to Done only when each target's matching executions finish. Resend one selected annotation through existing target resolution and annotation posting without sending unrelated To do items.
 
 **Tech Stack:** Chrome Manifest V3, vanilla JavaScript, IndexedDB, inline CSS in `sidepanel.html`, shadow-root composer styles in `injected/selection.js`, and the existing Node proof scripts.
 
@@ -16,7 +16,7 @@
 - Use existing Astryx tokens in `sidepanel.html`; add no hex literals there.
 - Keep `Add` fixed at `3.5rem`; anchor Main/Sub at the start of the second `d`.
 - Preserve failed and partial queue entries and existing retry behavior.
-- Track completion per send batch; Done requires every target session to finish.
+- Track completion per send batch; Done requires every target session to finish an execution newer than the saved baseline.
 - Resend the selected annotation with its original screenshot; do not send unrelated queued items.
 - Bound completed history to the existing 20-record limit and delete replay data when history is cleared or pruned.
 - Bump extension version from 1.8.12 to 1.8.13.
@@ -25,6 +25,9 @@
 ## Review Focus
 
 - One completed target must not mark a mixed Main/Sub batch Done while the other target still runs. Pin this in the completion reconciliation proof.
+- A previous run completing after delivery must not mark a new batch Done before a newer execution ID appears.
+- A fast run completing between polls must still be recognized by execution ID.
+- A second send to an unresolved target or a target already busy in OpenCode must leave its notes queued.
 - Failed or cancelled OpenCode activity must not enter Done. Pin both terminal cases in the reconciliation proof.
 - A replay must use the edited prompt and original screenshot, without sending unrelated To do items. Pin this in the resend proof.
 - Missing IndexedDB data must not create a blank or prompt-only resend. Pin this in the replay-store proof and disable the UI action.
@@ -35,6 +38,7 @@
 | File | Responsibility |
 |---|---|
 | `background.js` | IndexedDB replay store; send target IDs; reconcile per-batch activity; resend one saved annotation; clean replay data with history |
+| `plugin/v2/index.js` | Add backward-compatible plugin-instance and execution IDs to the existing `/activity` response |
 | `sidepanel.js` | Done section, per-annotation edit state, resend action, loading and error states |
 | `sidepanel.html` | Done row and editor styles; full-width bottom resend action |
 | `injected/selection.js` | Correct Add badge anchor and composer action alignment/width |
@@ -51,18 +55,19 @@
 
 **Files:**
 - Modify: `background.js`
+- Modify: `plugin/v2/index.js`
 - Modify: `scripts/verify-send-loss-proof.mjs`
 - Create: `scripts/verify-done-replay.mjs` only if the existing VM proof cannot cleanly cover IndexedDB lifecycle
 
 **Interfaces:**
-- Successful send history records include `targetSessionIds`, per-target `executionStates`, and `completedAt` when all targets report `done`.
+- Successful send history records include `targetSessionIds`, per-target task counts, delivery times, plugin-instance/execution baselines, per-target `executionStates`, and `completedAt` when all target executions report newer `done` IDs.
 - IndexedDB stores screenshot bytes by session scope, attempt ID, and annotation ID; compact history stores replay keys only.
 - New message `resend_done_annotation` accepts an attempt ID, annotation ID, and edited comment. It sends only that annotation and returns success/error.
 - `panel_get_state` returns `history` (in-progress) and `done` records after reconciling each distinct target session’s activity.
 
 - [x] **Step 1: Add failing proofs**
 
-Cover a single target completing, a mixed Main/Sub batch where only one target completes, all targets completing, failed and cancelled targets, unknown legacy send records, screenshot persistence/readback, screenshot cleanup on prune/clear, and resend of one selected annotation while an unrelated queue item remains untouched.
+Cover a single target completing, a mixed Main/Sub batch where only one target completes, all targets completing, prior-run completion, fast completion between polls, failed and cancelled targets, plugin restart, unknown legacy send records, screenshot persistence/readback, screenshot cleanup on prune/clear, and resend of one selected annotation while an unrelated queue item remains untouched.
 
 - [x] **Step 2: Run the focused proof and confirm the new cases fail**
 
@@ -77,7 +82,7 @@ Persist screenshot payloads separately in IndexedDB. Keep each history record’
 
 - [x] **Step 4: Reconcile activity and implement selected resend**
 
-Query activity for distinct target session IDs, persist `completedAt` only when every target reports `done`, and keep failed/cancelled work in In progress. Load the selected annotation and screenshot from IndexedDB for resend. Reuse target resolution and annotation posting while excluding unrelated queue entries.
+Expose plugin-instance and execution IDs through existing `/activity` responses. Store each target's baseline and annotation count before delivery. Query activity for distinct target session IDs, persist `completedAt` only when each target's newer execution ID reaches its expected final count and reports `done`, and keep failed/cancelled work out of Done. Keep new notes queued while a target has an unresolved batch. Load the selected annotation and screenshot from IndexedDB for resend. Reuse target resolution and annotation posting while excluding unrelated queue entries.
 
 - [x] **Step 5: Run the focused proofs and existing loss proof**
 
