@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.8.17**.
+Current extension version: **1.8.18**.
 
 ## Install
 
@@ -50,7 +50,7 @@ The extension cannot start OpenCode itself.
    in the panel, click the element chip to **copy** it.
 4. Write a note (optional before choosing mode). Chevron next to **Add** sets
    target **Main** (default) or **Sub**. Mode works with an empty note; **Add**
-   stays disabled until the note has text. Badge sits on the second *d* of Add.
+   stays disabled until the note has text. The dropdown shows the selected mode beside its chevron. Add fills the remaining width.
 5. Review **To do** (always shown; Main/Sub badge on each row). Edit comments
    inline. **Send** (text only, bottom bar) creates a shared subagent when any
    row is Sub, then delivers.

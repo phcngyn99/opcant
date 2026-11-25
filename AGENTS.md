@@ -64,8 +64,8 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
   `targetMode`. Create sub at Send only (`/session/ensure-target`). One shared
   target per mode per Send. Never fall back Sub posts to Main.
 - Mode chevron is enabled as soon as a target is locked (empty note OK). **Add**
-  requires non-empty note. Mode badge anchors on the second *d* of Add; Add
-  width is fixed at 3.5rem.
+  requires non-empty note. The dropdown shows Main/Sub beside its chevron. **Add** fills
+  the remaining composer width.
 - Composer title = short tag / Full screen / Area. Full selector is `title`
   tooltip; panel element chip copies selector on click.
 - **To do** and **In progress** always render (empty copy when empty). Section
