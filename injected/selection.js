@@ -833,6 +833,7 @@
   let lockedRect = null;
   let pickedElement = null;
   let composerPosition = null;
+  let selectionStack = [];
   let composerDrag = null;
   let mention = null;
   let mentionMatches = [];
@@ -1204,7 +1205,9 @@
     errorText.hidden = !message;
     placeComposer();
   }
-  function lock(element, node = null) {
+  function lock(element, node = null, options = {}) {
+    if (!options.keepStack)
+      selectionStack.length = 0;
     pickedElement = node;
     composerPosition = null;
     elementToggle.hidden = !node;
@@ -1232,7 +1235,21 @@
     placeComposer();
     syncAddControls();
     comment.focus({ preventScroll: true });
-    trackPick(requestPick(element));
+    trackPick(requestPick(element, options.reposition === true));
+  }
+  function relock(direction) {
+    if (!pickedElement)
+      return false;
+    const next = direction === "grow"
+      ? growSelection(pickedElement, selectionStack)
+      : shrinkSelection(selectionStack);
+    if (!next)
+      return false;
+    const previousPosition = composerPosition;
+    lock(describeElement(next), next, { keepStack: true, reposition: true });
+    composerPosition = previousPosition;
+    placeComposer();
+    return true;
   }
   function requestPick(element, reposition = false) {
     return runtimeSend({ type: "selection_pick", element, reposition, viewport: describeViewport() });
@@ -1241,6 +1258,7 @@
     lockedRect = null;
     pickedElement = null;
     composerPosition = null;
+    selectionStack.length = 0;
     mention = null;
     setTreeOpen(false);
     pick = null;
@@ -1348,6 +1366,15 @@
         exit();
       return;
     }
+    if (lockedRect && (event.key === "ArrowUp" || event.key === "ArrowDown")
+      && (event.altKey || event.target !== comment)
+      && !event.ctrlKey
+      && !event.metaKey) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      relock(event.key === "ArrowUp" ? "grow" : "shrink");
+      return;
+    }
     if (lockedRect || event.key !== "Enter" || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
       return;
     if (free) return;
@@ -1382,6 +1409,11 @@
       sendResponse({ ok: true });
       return;
     }
+    if (message.type === "opc_selection_grow" || message.type === "opc_selection_shrink") {
+      const moved = relock(message.type === "opc_selection_grow" ? "grow" : "shrink");
+      sendResponse({ ok: moved });
+      return;
+    }
     if (message.type === "opc_selection_exit") {
       cleanup();
       sendResponse({ ok: true, exited: true });
@@ -1392,6 +1424,7 @@
       return;
     done = true;
     clearTimeout(feedbackTimer);
+    selectionStack.length = 0;
     document.removeEventListener("keydown", onKeyDown, true);
     document.removeEventListener("focusin", onFocus, true);
     window.removeEventListener("scroll", onScroll, true);

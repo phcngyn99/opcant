@@ -2931,8 +2931,11 @@ async function runMessageAction(message, tab, sender) {
     const tabId = sender?.tab?.id;
     const session = selectionSessions.get(tabId);
     const scope = queueScopeForTab(tabId);
+    const isAreaTag = (tag) => tag === "region" || tag === "viewport";
     const reposition = message.reposition === true && session?.phase === "locked" && session.scope === scope
-      && !session.saving && session.element.tag === "region" && message.element?.tag === "region";
+      && !session.saving
+      && ((session.element.tag === "region" && message.element?.tag === "region")
+        || (!isAreaTag(session.element.tag) && !isAreaTag(message.element?.tag)));
     if (!scope || (session?.phase !== "hover" && !reposition) || !message.element?.rect)
       throw new Error("Start annotation mode before selecting a target.");
     session.phase = "locked";
