@@ -6,7 +6,9 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.14.0**.
+Current extension version: **1.14.1**.
+
+The chat picker marks active sessions as **Working** and lists them first.
 
 Press Space in the connected side panel to start Pick. In a note, type `@`
 to mention an element inside the current pick. Type `@@` and click anywhere

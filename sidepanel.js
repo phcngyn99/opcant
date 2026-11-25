@@ -1858,12 +1858,15 @@ reportVisibility();
 setInterval(refreshPermissions, 2500);
 
 setInterval(() => {
-  if (!state.claim || state.loading || state.pending || document.hidden)
+  if (state.loading || state.pending || document.hidden)
     return;
   const active = document.activeElement;
   if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT"))
     return;
-  refreshState();
+  if (state.claim)
+    refreshState();
+  else if (!state.connectingId)
+    void fetchSessions({ quiet: true });
 }, 10000);
 
 setInterval(() => {
