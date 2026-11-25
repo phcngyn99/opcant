@@ -1,23 +1,43 @@
 
-async function fetchSessions() {
-  state.fetchingSessions = true;
-  state.fetchingSessionsStarted = true;
-  render();
+let sessionRefreshPending = false;
+
+async function fetchSessions({ quiet = false } = {}) {
+  if (sessionRefreshPending)
+    return;
+  sessionRefreshPending = true;
+  if (!quiet) {
+    state.fetchingSessions = true;
+    state.fetchingSessionsStarted = true;
+    render();
+  }
+  let changed = false;
   try {
     const response = await sendPanelMessage({ type: "refresh_sessions" });
     if (response?.ok) {
-      state.sessions = Array.isArray(response.sessions) ? response.sessions : [];
-      state.sessionsContext = response.context || null;
-      state.activeProject = "";
-    } else {
+      const sessions = Array.isArray(response.sessions) ? response.sessions : [];
+      const context = response.context || null;
+      changed = JSON.stringify([sessions, context]) !== JSON.stringify([state.sessions, state.sessionsContext]);
+      state.sessions = sessions;
+      state.sessionsContext = context;
+      if (!quiet)
+        state.activeProject = "";
+    } else if (!quiet) {
       toast("error", response?.error || "Failed to fetch sessions");
     }
   } catch (error) {
-    toast("error", error?.message || String(error));
+    if (!quiet)
+      toast("error", error?.message || String(error));
+  } finally {
+    sessionRefreshPending = false;
+    state.fetchingSessions = false;
   }
-  state.fetchingSessions = false;
-  state.chipFit = null;
-  animateListOnce();
+  if (quiet) {
+    if (changed && !state.claim && !state.connectingId)
+      render();
+  } else {
+    state.chipFit = null;
+    animateListOnce();
+  }
 }
 
 async function connectSession(session) {
@@ -100,7 +120,12 @@ function sessionRowNode(item, index, linkedId) {
         h("div", { className: "session-name grow", text: item.title || item.id }),
         isLinked ? h("span", { className: "linked-chip", text: "Linked" }) : null,
         state.connectingId === item.id ? h("span", { className: "session-date", text: "Connecting…" }) : null,
-        h("span", { className: "session-date", text: formatRelative(item.updatedAt) })
+        item.running === true
+          ? h("span", { className: "session-working" }, [
+            h("span", { className: "spinner", attrs: { "aria-hidden": "true" } }, [icon("spinner", 12)]),
+            h("span", { text: "Working" })
+          ])
+          : h("span", { className: "session-date", text: formatRelative(item.updatedAt) })
       ])
     ]),
     item.baseUrl ? h("button", {
