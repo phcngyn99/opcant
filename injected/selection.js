@@ -664,8 +664,15 @@
   }
   function describeElement(el) {
     const rect = el.getBoundingClientRect();
+    const path = [];
+    let node = el;
+    for (; node && path.length < 16; node = node.parentElement)
+      path.unshift(node.localName);
+    if (node)
+      path.unshift("…");
     return {
       selector: buildSelector(el),
+      domPath: path.join(" > "),
       tag: el.tagName.toLowerCase(),
       role: inferRole(el),
       text: (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 500),
@@ -850,8 +857,9 @@
         ? "Area"
         : (element.tag || "element");
     const kind = element.role && element.role !== element.tag ? element.role : "";
-    targetLabel.textContent = label;
-    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : kind;
+    const name = element.ariaLabel?.trim() || element.text;
+    targetLabel.textContent = name ? name.slice(0, 100) : label;
+    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : name ? kind || label : kind;
     target.title = element.selector || label;
     placeComposer();
     syncAddControls();

@@ -482,6 +482,8 @@ function formatAnnotationBlock(entry, index, total) {
   lines.push(`Page: ${asText(page.title, "(untitled)")}`);
   lines.push(`URL: ${asText(page.url, "")}`);
   lines.push(`Selector: ${asText(element.selector, "")}`);
+  if (element.domPath)
+    lines.push(`DOM path: ${element.domPath}`);
   lines.push(`Tag: ${asText(element.tag, "")}`);
   lines.push(`Role: ${asText(element.role, "")}`);
   lines.push(`Text: ${asText(element.text, "")}`);
@@ -902,6 +904,29 @@ function selectionNode() {
       className: "selection-preview",
       attrs: { src: selection.previewUrl, alt: "" }
     })]));
+  const viewport = selection.viewport;
+  const details = [
+    ["Page URL", selection.page?.url],
+    ["Selector", info.selector],
+    ["DOM path", info.domPath],
+    ["Role", info.role],
+    ["ARIA label", info.ariaLabel],
+    ["Text", info.text],
+    ["Bounds", formatRect(info.rect)],
+    ["Viewport", viewport?.width && viewport?.height ? `${viewport.width} × ${viewport.height}` : ""]
+  ].filter(([, value]) => value);
+  if (details.length) {
+    root.appendChild(h("details", {
+      className: "selection-details",
+      attrs: { open: app.querySelector(".selection-details")?.open === true }
+    }, [
+      h("summary", { text: "Pick details" }),
+      h("dl", {}, details.flatMap(([name, value]) => [
+        h("dt", { text: name }),
+        h("dd", { text: value })
+      ]))
+    ]));
+  }
   return root;
 }
 
