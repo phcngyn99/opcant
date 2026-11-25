@@ -65,6 +65,7 @@ function toQueueSummary(entry) {
     id: entry?.id,
     comment: entry?.comment,
     targetMode: normalizeTargetMode(entry?.targetMode),
+    waitingToSend: entry?.waitingToSend === true,
     tag: element?.tag,
     selector: element?.selector,
     page: entry?.page ? { url: entry.page.url || "", title: entry.page.title || "" } : null,
@@ -1920,6 +1921,7 @@ function createAnnotationQueueStore() {
       id: typeof entry.id === "string" && entry.id ? entry.id : crypto.randomUUID(),
       comment,
       targetMode: normalizeTargetMode(entry.targetMode),
+      waitingToSend: entry.waitingToSend === true,
       element: entry.element || null,
       elementStack: Array.isArray(entry.elementStack)
         ? entry.elementStack.filter((item) => item && typeof item === "object")
@@ -2176,6 +2178,20 @@ function createAnnotationQueueStore() {
         throw error;
       }
       return normalized.id;
+    },
+    async setWaiting(tabId, ids, waiting) {
+      const entries = (queues.get(tabId) || []).filter((entry) => ids.has(entry.id) && entry.waitingToSend !== waiting);
+      if (!entries.length)
+        return;
+      for (const entry of entries)
+        entry.waitingToSend = waiting;
+      try {
+        await save();
+      } catch (error) {
+        for (const entry of entries)
+          entry.waitingToSend = !waiting;
+        throw error;
+      }
     },
     async update(tabId, id, patch) {
       if (tabId == null)
@@ -2580,26 +2596,27 @@ async function sendQueuedAnnotations(tab, options = {}) {
       activeSendScopes.delete(scope);
   }
 }
-async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
+function hasPendingExecution(history, sessionId) {
+  return history.some((record) =>
+    ["sent", "partial"].includes(record?.status) &&
+    (record.targetSessionIds || []).includes(sessionId) &&
+    !record.completedAt &&
+    !["done", "failed", "cancelled"].includes(record.executionStates?.[sessionId]?.state)
+  );
+}
+async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnly = false } = {}) {
   const claim = claimedTabs.get(tab.id);
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
   const scope = claim.sessionId;
-  const hydrated = await annotationQueues.withScreenshots(scope, annotationQueues.list(scope));
+  const queued = annotationQueues.list(scope).filter((entry) => !waitingOnly || entry.waitingToSend);
+  const hydrated = await annotationQueues.withScreenshots(scope, queued);
   if (!hydrated.length)
     return { ok: true, sent: 0 };
-  const entries = hydrated.filter((entry) => !entry?.hasScreenshot || entry?.screenshot?.dataUrl);
+  let entries = hydrated.filter((entry) => !entry?.hasScreenshot || entry?.screenshot?.dataUrl);
   const missingShots = hydrated.length - entries.length;
   const attemptId = nextSendAttemptId();
   const timestamp = Date.now();
-  try {
-    for (const entry of entries) {
-      if (entry?.screenshot?.dataUrl && entry.id)
-        await doneReplayStore.save(scope, attemptId, entry.id, entry.screenshot.dataUrl);
-    }
-  } catch {
-    await doneReplayStore.deleteAttempt(scope, attemptId).catch(() => {});
-  }
   await annotationQueues.setInFlight(scope, {
     attemptId,
     timestamp,
@@ -2608,6 +2625,8 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
   });
   let sent = 0;
   const errors = [];
+  const waitingIds = new Set;
+  const attemptedIds = new Set;
   if (missingShots > 0)
     errors.push(`Screenshot is unavailable for ${missingShots} queued annotation${missingShots === 1 ? "" : "s"}`);
   try {
@@ -2642,15 +2661,8 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
         errors.push("Main session is not available");
         continue;
       }
-      const targetBusy = currentHistory.some((record) => {
-        if (!["sent", "partial"].includes(record?.status) || !(record.targetSessionIds || []).includes(sessionId))
-          return false;
-        if (record.completedAt)
-          return false;
-        return !["done", "failed", "cancelled"].includes(record.executionStates?.[sessionId]?.state);
-      });
-      if (targetBusy) {
-        errors.push("Wait for the previous batch on this target to finish before sending more");
+      if (hasPendingExecution(currentHistory, sessionId)) {
+        for (const entry of group) waitingIds.add(entry.id);
         continue;
       }
       const baselineActivity = await fetchSessionActivity(claim, sessionId);
@@ -2663,7 +2675,7 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
         continue;
       }
       if (["working", "queued"].includes(baselineActivity.state)) {
-        errors.push("Wait until OpenCode is idle before sending to this target");
+        for (const entry of group) waitingIds.add(entry.id);
         continue;
       }
       targetExecutionIds[sessionId] = {
@@ -2671,6 +2683,13 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
         executionId: baselineActivity.executionId
       };
       targetSentAt[sessionId] = Date.now();
+      const groupIds = new Set(group.map((entry) => entry.id));
+      for (const id of groupIds) attemptedIds.add(id);
+      await annotationQueues.setWaiting(scope, groupIds, false);
+      for (const entry of group) {
+        if (entry?.screenshot?.dataUrl && entry.id)
+          await doneReplayStore.save(scope, attemptId, entry.id, entry.screenshot.dataUrl).catch(() => {});
+      }
       const result = await deliverQueueEntries(tab, claim, scope, sessionId, group);
       sent += result.sent;
       if (result.sent > 0)
@@ -2682,7 +2701,12 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
       if (result.failure)
         errors.push(result.failure.message);
     }
+    await annotationQueues.setWaiting(scope, waitingIds, true);
+    await annotationQueues.setWaiting(scope, new Set(queued.filter((entry) => !waitingIds.has(entry.id) && !attemptedIds.has(entry.id)).map((entry) => entry.id)), false);
     await annotationQueues.clearInFlight(scope);
+    entries = entries.filter((entry) => !waitingIds.has(entry.id));
+    if (!entries.length && !errors.length)
+      return { ok: true, sent: 0, failed: 0, waiting: waitingIds.size };
     const failed = entries.length - sent;
     const errorText = errors.filter(Boolean).join("; ");
     if (failed > 0 || errorText) {
@@ -2711,7 +2735,7 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
       await showAnnotationError(tab.id, `Failed to send queued annotations (${sent} of ${entries.length} delivered): ${record.error}`).catch(() => {});
       await injectConnectionOverlay(tab.id, true).catch(() => {});
       const unsent = annotationQueues.list(scope).map(toQueueSummary);
-      return { ok: false, sent, failed, error: record.error, unsent, history: record };
+      return { ok: false, sent, failed, waiting: waitingIds.size, error: record.error, unsent, history: record };
     }
     const record = {
       attemptId,
@@ -2737,7 +2761,7 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
     if (pageToast)
       await showSendToast(tab.id, `Sent ${sent} annotations to OpenCode`).catch(() => {});
     await injectConnectionOverlay(tab.id).catch(() => {});
-    return { ok: true, sent, failed: 0, history: record };
+    return { ok: true, sent, failed: 0, waiting: waitingIds.size, history: record };
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     try {
@@ -3020,16 +3044,24 @@ async function runMessageAction(message, tab, sender) {
   if (message.type === "panel_get_state") {
     const tabId = tab?.id;
     let claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
+    let self = null;
     if (claim) {
-      const self = await fetchSessionActivity(claim, claim.sessionId);
+      self = await fetchSessionActivity(claim, claim.sessionId);
       if (self?.missing)
         await purgeDisconnectedScope(tabId, claim);
     }
     claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
     const scope = queueScopeForTab(tabId);
     const activity = await fetchClaimActivity(claim, tabId);
-    if (scope)
-      await reconcileSentHistory(scope, claim);
+    const reconciled = scope ? await reconcileSentHistory(scope, claim) : [];
+    const waiting = scope ? annotationQueues.list(scope).filter((entry) => entry.waitingToSend) : [];
+    const ready = waiting.some((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
+      || (waiting.length && self && !["working", "queued"].includes(self.state) && !hasPendingExecution(reconciled, scope));
+    if (ready && !activeSendScopes.has(scope)) {
+      try {
+        await sendQueuedAnnotations(tab, { waitingOnly: true, pageToast: false });
+      } catch {}
+    }
     const records = scope ? annotationQueues.listHistory(scope) : [];
     const selection = selectionSessions.get(tabId);
     return {
