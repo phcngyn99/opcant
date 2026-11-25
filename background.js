@@ -1178,6 +1178,7 @@ function annotationPickerScript() {
     const ui = createUI();
     const state = {
       selected: null,
+      stack: [],
       locked: false,
       finished: false
     };
@@ -1251,16 +1252,30 @@ function annotationPickerScript() {
       event.stopImmediatePropagation();
       state.locked = true;
       state.selected = el;
-      updateHighlight(ui.box, el);
-      ui.targetInfo.textContent = `${el.tagName.toLowerCase()} ${buildSelector(el)}`.trim();
+      applySelection();
       ui.panel.style.display = "block";
       ui.textarea.focus();
+    }
+    function applySelection() {
+      updateHighlight(ui.box, state.selected);
+      ui.targetInfo.textContent = `${state.selected.tagName.toLowerCase()} ${buildSelector(state.selected)}`.trim();
     }
     function onKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
         finish({ cancelled: true });
         return;
+      }
+      if (state.locked && event.target !== ui.textarea && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        event.stopPropagation();
+        const next = event.key === "ArrowUp"
+          ? growSelection(state.selected, state.stack)
+          : shrinkSelection(state.stack);
+        if (next) {
+          state.selected = next;
+          applySelection();
+        }
       }
       if (state.locked && event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
