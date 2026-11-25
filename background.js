@@ -82,7 +82,7 @@ function toQueueSummary(entry) {
       } : null
     } : null,
     viewport: entry?.viewport || null,
-    hasScreenshot: !!(entry?.screenshot && typeof entry.screenshot.dataUrl === "string"),
+    hasScreenshot: entry?.hasScreenshot === true || !!(entry?.screenshot && typeof entry.screenshot.dataUrl === "string"),
     createdAt: entry?.createdAt ?? null
   };
 }
@@ -1665,8 +1665,7 @@ function createDoneReplayStore() {
     const done = transactionDone(transaction);
     const storage = transaction.objectStore("screenshots");
     const id = key(scope, attemptId, entryId);
-    await requestValue(storage.put({ scope, attemptId, entryId, dataUrl }, id));
-    await done;
+    await Promise.all([requestValue(storage.put({ scope, attemptId, entryId, dataUrl }, id)), done]);
   }
   async function load(scope, attemptId, entryId) {
     const db = await database();
@@ -1830,10 +1829,12 @@ function createAnnotationQueueStore() {
       element: entry.element || null,
       viewport: entry.viewport || null,
       page: entry.page || null,
-      screenshot: entry.screenshot && typeof entry.screenshot.dataUrl === "string" ? {
-        mime: typeof entry.screenshot.mime === "string" ? entry.screenshot.mime : "image/png",
-        dataUrl: entry.screenshot.dataUrl
-      } : null,
+      screenshot: null,
+      screenshotMime: entry.screenshot && typeof entry.screenshot.mime === "string"
+        ? entry.screenshot.mime
+        : "image/png",
+      hasScreenshot: entry.hasScreenshot === true
+        || !!(entry.screenshot && typeof entry.screenshot.dataUrl === "string"),
       createdAt: Number.isFinite(entry.createdAt) ? entry.createdAt : Date.now()
     };
   }
@@ -2039,6 +2040,11 @@ function createAnnotationQueueStore() {
       const normalized = normalizeEntry(entry);
       if (!normalized)
         return null;
+      const dataUrl = entry?.screenshot && typeof entry.screenshot.dataUrl === "string"
+        ? entry.screenshot.dataUrl
+        : null;
+      if (dataUrl)
+        await doneReplayStore.saveQueued(tabId, normalized.id, dataUrl);
       const list = queues.get(tabId) || [];
       list.push(normalized);
       queues.set(tabId, list);
@@ -2050,6 +2056,7 @@ function createAnnotationQueueStore() {
           queues.set(tabId, others);
         else
           queues.delete(tabId);
+        await doneReplayStore.deleteQueued(tabId, normalized.id).catch(() => {});
         throw error;
       }
       return normalized.id;

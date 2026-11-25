@@ -102,27 +102,45 @@ const chromeStub = {
 
 function createFakeIndexedDB() {
   const rows = new Map();
+  let failNextPutError = null;
   class FakeRequest {
     constructor() {
       this.result = null;
       this.error = null;
       this.onsuccess = null;
       this.onerror = null;
+      this.transactionFailed = null;
     }
     settle(mutation) {
       queueMicrotask(() => {
-        mutation();
         if (this.error) {
+          this.transactionFailed?.();
           this.onerror?.(this);
-        } else {
-          this.onsuccess?.(this);
+          return;
         }
+        mutation();
+        this.onsuccess?.(this);
       });
     }
   }
   class FakeObjectStore {
+    constructor(transaction) {
+      this.transaction = transaction;
+    }
+    wire(request) {
+      const transaction = this.transaction;
+      request.transactionFailed = () => {
+        transaction.failed = true;
+        transaction.error = request.error;
+      };
+    }
     put(value, rowKey) {
       const request = new FakeRequest();
+      if (failNextPutError) {
+        request.error = failNextPutError;
+        failNextPutError = null;
+      }
+      this.wire(request);
       request.settle(() => {
         rows.set(rowKey, value);
         request.result = rowKey;
@@ -131,6 +149,7 @@ function createFakeIndexedDB() {
     }
     get(rowKey) {
       const request = new FakeRequest();
+      this.wire(request);
       request.settle(() => {
         request.result = rows.get(rowKey);
       });
@@ -138,6 +157,7 @@ function createFakeIndexedDB() {
     }
     getAll() {
       const request = new FakeRequest();
+      this.wire(request);
       request.settle(() => {
         request.result = Array.from(rows.values());
       });
@@ -145,6 +165,7 @@ function createFakeIndexedDB() {
     }
     delete(rowKey) {
       const request = new FakeRequest();
+      this.wire(request);
       request.settle(() => {
         rows.delete(rowKey);
       });
@@ -158,17 +179,20 @@ function createFakeIndexedDB() {
       this.objectStoreNames = { contains: (storeName) => storeName === "screenshots" };
     }
     transaction(storeName) {
-      const store = new FakeObjectStore();
       const transaction = {
         objectStore: (name) => {
           if (name !== storeName) throw new Error(`Unknown object store: ${name}`);
-          return store;
+          return new FakeObjectStore(transaction);
         },
         oncomplete: null,
         onabort: null,
         onerror: null,
       };
       setTimeout(() => {
+        if (transaction.failed) {
+          transaction.onabort?.();
+          return;
+        }
         transaction.oncomplete?.();
       }, 0);
       return transaction;
@@ -177,6 +201,9 @@ function createFakeIndexedDB() {
   }
   return {
     rows,
+    failNextPut(error) {
+      failNextPutError = error;
+    },
     open(name, version) {
       const request = new FakeRequest();
       setTimeout(() => {
@@ -254,11 +281,7 @@ function historyJson(tabId) {
     "1: failed entry itself + remainder preserved with stable ids (nothing re-added/duplicated)"
   );
   assert.equal(remaining[0].comment, "two", "1: failed entry payload intact");
-  assert.equal(
-    remaining[0].screenshot?.dataUrl,
-    "data:image/png;base64,AAA",
-    "1: screenshot payload stays in queue for retry"
-  );
+  assert.equal(remaining[0].hasScreenshot, true, "1: screenshot flagged in queue for retry");
   assert.equal(res.unsent?.length, 2, "1: failure response carries unsent summaries");
   const hist = annotationQueues.listHistory(scopeOf(tab));
   assert.equal(hist.length, 1, "1: one history record");
@@ -299,9 +322,9 @@ function historyJson(tabId) {
   assert.equal(fresh.getInFlight(scopeOf(tab)), null, "2: orphaned in-flight snapshot consumed");
   assert.ok(!JSON.stringify(recoveredHist).includes("data:image"), "2: recovery history has no bytes");
   assert.equal(
-    recoveredQueue[0].screenshot?.dataUrl,
-    "data:image/png;base64,AAA",
-    "2: full payloads stay in queue, history only references ids"
+    recoveredQueue[0].hasScreenshot,
+    true,
+    "2: restored queue keeps hasScreenshot; bytes live out of line"
   );
   console.log("PASS 2: worker restart between snapshot and completion recovers with retry intact");
 }
@@ -687,12 +710,46 @@ function historyJson(tabId) {
   assert.equal(storedRow.entryId, "e1", "21: row carries the entry id");
   assert.equal(storedRow.dataUrl, "data:image/png;base64,BBB", "21: row carries the bytes");
   const rows = await doneReplayStore.listQueued();
-  assert.equal(rows.length, 1, "21: listQueued finds the queued row");
-  assert.equal(rows[0].attemptId, "queued", "21: queued row carries the reserved attempt id");
+  const queuedRow = rows.find((row) => row.scope === "sess-q" && row.entryId === "e1");
+  assert.ok(queuedRow, "21: listQueued finds the queued row");
+  assert.equal(queuedRow.attemptId, "queued", "21: queued row carries the reserved attempt id");
   assert.equal((await doneReplayStore.listByAttempt("attempt-other")).length, 0, "21: listByAttempt filters other attempts");
   await doneReplayStore.deleteQueued("sess-q", "e1");
   assert.equal(await doneReplayStore.loadQueued("sess-q", "e1"), null, "21: deleted queued row loads null");
   console.log("PASS 21: replay store queues screenshots under the reserved attempt id");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  await store.add("sess-bytes", seedEntryBody("with shot"));
+  const serialized = JSON.stringify(localData.opencodeChromeAnnotationQueues);
+  assert.ok(!serialized.includes("data:image/png;base64,AAA"), "22: dataUrl must not live in chrome.storage");
+  const listed = store.list("sess-bytes");
+  assert.equal(listed.length, 1, "22: queue holds the entry");
+  const row = fakeIndexedDB.rows.get(JSON.stringify(["sess-bytes", "queued", listed[0].id]));
+  assert.ok(row, "22: byte saved under queued key");
+  assert.equal(row.attemptId, "queued", "22: queued row carries the reserved attempt id");
+  assert.equal(row.dataUrl, "data:image/png;base64,AAA", "22: queued row carries the bytes");
+  console.log("PASS 22: queued bytes go to IndexedDB; metadata carries no dataUrl");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  fakeIndexedDB.failNextPut(new Error("disk full"));
+  await assert.rejects(
+    store.add("sess-fail", seedEntryBody("boom")),
+    /disk full/,
+    "23: enqueue rejects when the byte save fails"
+  );
+  assert.equal(store.list("sess-fail").length, 0, "23: failed enqueue leaves no queue entry");
+  for (const rowKey of fakeIndexedDB.rows.keys())
+    assert.ok(!rowKey.includes("sess-fail"), "23: failed enqueue leaves no byte rows");
+  const retriedId = await store.add("sess-fail", seedEntryBody("boom"));
+  assert.ok(retriedId, "23: failure hook is one-shot; next enqueue succeeds");
+  assert.equal(store.list("sess-fail").length, 1, "23: retry after failure lands in the queue");
+  console.log("PASS 23: failed byte save rolls back to no metadata and no bytes");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
