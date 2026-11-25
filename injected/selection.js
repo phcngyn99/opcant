@@ -163,19 +163,24 @@
         overflow: auto;
         overscroll-behavior: contain;
         padding: var(--spacing-3);
-        padding-inline-end: calc(var(--spacing-3) + 28px);
+        background: var(--color-background-surface);
         box-sizing: border-box;
+      }
+      .composer-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-2);
+        margin-block-end: var(--spacing-2);
       }
       .target {
         overflow: hidden;
         min-width: 0;
         font-weight: var(--font-weight-semibold, 600);
-        margin-block-end: var(--spacing-2);
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
         gap: 2px var(--spacing-2);
-        padding-inline-end: var(--spacing-2);
       }
       .target-label {
         min-width: 0;
@@ -218,10 +223,6 @@
         margin-block-start: var(--spacing-3);
       }
       .cancel {
-        position: absolute;
-        top: var(--spacing-2);
-        right: var(--spacing-2);
-        z-index: 2;
         width: 28px;
         min-height: 28px;
         padding: 0;
@@ -368,7 +369,6 @@
           width: calc(100vw - 2 * var(--spacing-2));
           max-width: calc(100vw - 2 * var(--spacing-2));
           padding: var(--spacing-2);
-          padding-inline-end: calc(var(--spacing-2) + 28px);
         }
         .toolbar {
           max-width: calc(100vw - 2 * var(--spacing-2));
@@ -397,14 +397,16 @@
         <div class="hint" role="status"></div>
       </div>
       <form aria-label="Add annotation" hidden>
-        <div class="target">
-          <span class="target-label"></span>
-          <span class="target-type"></span>
+        <div class="composer-header">
+          <div class="target">
+            <span class="target-label"></span>
+            <span class="target-type"></span>
+          </div>
+          <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         </div>
         <textarea rows="2" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
-          <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
           <div class="add-split is-disabled" data-mode="main">
             <button type="submit" title="Add annotation (Enter)" disabled>
               <span class="add-label">Add</span>
