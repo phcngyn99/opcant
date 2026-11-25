@@ -128,12 +128,8 @@ function seedEntryBody(comment) {
 }
 function seedEntry(tabId, comment, extra = {}) {
   return annotationQueues.add(scopeOf(tabId), {
-    comment,
+    ...seedEntryBody(comment),
     ...extra,
-    page: { url: "https://example.com/", title: "Example" },
-    element: { selector: "#x", tag: "div", role: null, text: "hi", className: "a b" },
-    viewport: null,
-    screenshot: { mime: "image/png", dataUrl: "data:image/png;base64,AAA" },
     createdAt: Date.now(),
   });
 }
@@ -579,7 +575,11 @@ function historyJson(tabId) {
   const store = createAnnotationQueueStore();
   await store.restore();
   await store.add("sess-restart", seedEntryBody("restart-1"));
-  assert.ok(!Object.keys(sessionData).includes("opencodeChromeAnnotationQueues"), "queue metadata is not written to storage.session");
+  const sessionKeys = Object.keys(sessionData);
+  assert.ok(!sessionKeys.includes("opencodeChromeAnnotationQueues"), "queue metadata is not written to storage.session");
+  assert.ok(!sessionKeys.includes("opencodeChromeAnnotationSendHistory"), "send history is not written to storage.session");
+  assert.ok(!sessionKeys.includes("opencodeChromeAnnotationInFlightSends"), "in-flight markers are not written to storage.session");
+  assert.ok(!sessionKeys.includes("opencodeChromeAnnotationClaims"), "claims are not written to storage.session");
   const fresh = createAnnotationQueueStore();
   await fresh.restore();
   const list = fresh.list("sess-restart");
