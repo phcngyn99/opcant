@@ -191,6 +191,7 @@
         width: 28px;
         padding: 0;
       }
+      .element-navigation { display: flex; gap: 0; }
       .composer-header .element-step {
         width: 28px;
         padding: 0;
@@ -523,9 +524,11 @@
             <span class="target-label"></span>
             <span class="target-type"></span>
           </div>
-          <button type="button" class="element-step element-parent" aria-label="Select parent element" title="Parent element" hidden>${glyph("M12 19V5m-5 5 5-5 5 5")}</button>
-          <button type="button" class="element-step element-child" aria-label="Select child element" title="Child element" hidden>${glyph("M12 5v14m-5-5 5 5 5-5")}</button>
-          <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden>${glyph("m6 9 6 6 6-6")}</button>
+          <div class="element-navigation" role="group" aria-label="Element navigation" hidden>
+            <button type="button" class="element-step element-parent" aria-label="Select parent element" title="Select parent element">${glyph("M12 19V5m-5 5 5-5 5 5")}</button>
+            <button type="button" class="element-step element-child" aria-label="Select child element" title="Select child element">${glyph("M12 5v14m-5-5 5 5 5-5")}</button>
+          </div>
+          <button type="button" class="element-toggle" aria-label="Selected element tree" title="Expand element hierarchy" aria-controls="opc-element-list" aria-expanded="false" hidden>${glyph("m6 9 6 6 6-6")}</button>
           <button type="button" class="css-toggle" aria-controls="opc-element-css" aria-expanded="false" title="Show computed CSS" hidden>CSS</button>
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         </div>
@@ -547,8 +550,8 @@
               ${glyph("m6 9 6 6 6-6")}
             </button>
             <div class="add-mode-menu" role="menu" aria-label="Annotation target" data-open="false" hidden>
-              <button type="button" class="add-mode-option" role="menuitemradio" data-mode="main" aria-checked="true"><span>Main</span><span class="check" aria-hidden="true">✓</span></button>
-              <button type="button" class="add-mode-option" role="menuitemradio" data-mode="subagent" aria-checked="false"><span>Sub</span><span class="check" aria-hidden="true">✓</span></button>
+              <button type="button" class="add-mode-option" role="menuitemradio" title="Send to the main chat" data-mode="main" aria-checked="true"><span>Main</span><span class="check" aria-hidden="true">✓</span></button>
+              <button type="button" class="add-mode-option" role="menuitemradio" title="Send to a subagent" data-mode="subagent" aria-checked="false"><span>Sub</span><span class="check" aria-hidden="true">✓</span></button>
             </div>
           </div>
         </div>
@@ -588,6 +591,7 @@
   const targetLabel = ui.querySelector(".target-label");
   const targetType = ui.querySelector(".target-type");
   const composerHeader = ui.querySelector(".composer-header");
+  const elementNavigation = ui.querySelector(".element-navigation");
   const parentButton = ui.querySelector(".element-parent");
   const childButton = ui.querySelector(".element-child");
   const elementToggle = ui.querySelector(".element-toggle");
@@ -894,6 +898,7 @@
     treeOpen = open && Boolean(pickedElement);
     elementList.hidden = !treeOpen;
     elementToggle.setAttribute("aria-expanded", String(treeOpen));
+    elementToggle.title = treeOpen ? "Collapse element hierarchy" : "Expand element hierarchy";
     if (treeOpen)
       renderElementList();
     else
@@ -925,6 +930,7 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = child.localName;
+      button.title = mention ? `Mention ${child.localName}` : `Inspect ${child.localName}`;
       button.toggleAttribute("data-branch", child.childElementCount > 0);
       button.style.setProperty("--depth", depth);
       button.addEventListener("click", () => {
@@ -1213,10 +1219,10 @@
     pickedElement = node;
     composerPosition = null;
     elementToggle.hidden = !node;
-    parentButton.hidden = !node;
-    childButton.hidden = !node;
+    elementNavigation.hidden = !node;
     cssToggle.hidden = !node;
     cssToggle.setAttribute("aria-expanded", "false");
+    cssToggle.title = "Show computed CSS";
     cssPanel.hidden = true;
     inspectedElement = node;
     setTreeOpen(false);
@@ -1255,9 +1261,22 @@
       shrinkSelection(selectionStack);
     if (!next)
       return false;
-    const previousPosition = composerPosition;
+    const previous = composer.getBoundingClientRect();
+    const noteTop = comment.getBoundingClientRect().top;
+    const keepTreeOpen = treeOpen;
+    const keepCssOpen = !cssPanel.hidden;
     lock(describeElement(next), next, { keepStack: true, reposition: true });
-    composerPosition = previousPosition;
+    composerPosition = { x: previous.left, y: previous.top };
+    if (keepTreeOpen)
+      setTreeOpen(true);
+    if (keepCssOpen) {
+      cssPanel.hidden = false;
+      cssToggle.title = "Hide computed CSS";
+      cssToggle.setAttribute("aria-expanded", "true");
+      renderElementCss();
+    }
+    const noteOffset = comment.getBoundingClientRect().top - composer.getBoundingClientRect().top;
+    composerPosition.y = noteTop - noteOffset;
     placeComposer();
     return true;
   }
@@ -1492,6 +1511,7 @@
   composer.addEventListener("submit", save);
   cssToggle.addEventListener("click", () => {
     cssPanel.hidden = !cssPanel.hidden;
+    cssToggle.title = cssPanel.hidden ? "Show computed CSS" : "Hide computed CSS";
     cssToggle.setAttribute("aria-expanded", String(!cssPanel.hidden));
     if (!cssPanel.hidden)
       renderElementCss();
