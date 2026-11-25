@@ -208,6 +208,16 @@
         text-align: start;
         font: var(--font-size-sm)/1.4 var(--font-family-mono, monospace);
       }
+      .element-list button::before {
+        content: "";
+        display: inline-block;
+        inline-size: var(--spacing-2);
+        block-size: 1px;
+        margin-inline-end: var(--spacing-2);
+        vertical-align: middle;
+        background: currentColor;
+        opacity: 0.6;
+      }
       .element-list button:hover, .element-list button:focus-visible {
         background: var(--color-background-surface);
       }
@@ -842,8 +852,8 @@
       button.textContent = child.localName;
       button.style.setProperty("--depth", depth);
       button.addEventListener("click", () => insertMention(child));
-      button.addEventListener("pointerenter", () => previewMention(child));
-      button.addEventListener("focus", () => previewMention(child));
+      button.addEventListener("pointerenter", () => previewTreeRow(child));
+      button.addEventListener("focus", () => previewTreeRow(child));
       mentionMatches.push(child);
       rows.appendChild(button);
     }
@@ -855,13 +865,17 @@
     elementList.replaceChildren(rows);
     elementList.scrollTop = 0;
   }
-  function markMentionBranch(element) {
+  function previewTreeRow(element) {
+    previewMention(element);
+    markMentionBranch(element, false);
+  }
+  function markMentionBranch(element, reveal = true) {
     mentionMatches.forEach((child, index) => {
       const row = elementList.children[index];
-      row.toggleAttribute("data-current", child === element);
-      row.toggleAttribute("data-ancestor", Boolean(element && child !== element && child.contains(element)));
+      row?.toggleAttribute("data-current", child === element);
+      row?.toggleAttribute("data-ancestor", Boolean(element && child !== element && child.contains(element)));
     });
-    const current = elementList.querySelector("[data-current]");
+    const current = reveal && elementList.querySelector("[data-current]");
     if (current) {
       const listRect = elementList.getBoundingClientRect();
       const rowRect = current.getBoundingClientRect();
@@ -1340,10 +1354,10 @@
     }
     setTreeOpen(!treeOpen);
   });
-  elementList.addEventListener("pointerleave", () => previewMention(null));
+  elementList.addEventListener("pointerleave", () => previewTreeRow(null));
   elementList.addEventListener("focusout", (event) => {
     if (!elementList.contains(event.relatedTarget))
-      previewMention(null);
+      previewTreeRow(null);
   });
   composerHeader.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest("button"))
