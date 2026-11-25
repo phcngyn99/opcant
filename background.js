@@ -1621,6 +1621,7 @@ function createClaimsStore() {
 }
 
 var MAX_SEND_HISTORY_PER_TAB = 20;
+var QUEUED_SCREENSHOT_ATTEMPT_ID = "queued";
 function createDoneReplayStore() {
   let databasePromise = null;
   function database() {
@@ -1658,48 +1659,85 @@ function createDoneReplayStore() {
   function key(scope, attemptId, entryId) {
     return JSON.stringify([scope, attemptId, entryId]);
   }
-  return {
-    async save(scope, attemptId, entryId, dataUrl) {
-      const db = await database();
-      const transaction = db.transaction("screenshots", "readwrite");
-      const done = transactionDone(transaction);
-      const storage = transaction.objectStore("screenshots");
-      const id = key(scope, attemptId, entryId);
-      await requestValue(storage.put({ scope, attemptId, entryId, dataUrl }, id));
-      await done;
-    },
-    async load(scope, attemptId, entryId) {
-      const db = await database();
-      const transaction = db.transaction("screenshots", "readonly");
-      const done = transactionDone(transaction);
-      const result = await requestValue(transaction.objectStore("screenshots").get(key(scope, attemptId, entryId)));
-      await done;
-      return typeof result?.dataUrl === "string" ? result.dataUrl : null;
-    },
-    async deleteAttempt(scope, attemptId) {
-      const db = await database();
-      const transaction = db.transaction("screenshots", "readwrite");
-      const done = transactionDone(transaction);
-      const storage = transaction.objectStore("screenshots");
-      const rows = await requestValue(storage.getAll());
-      for (const row of rows || []) {
-        if (row?.scope === scope && row?.attemptId === attemptId)
-          await requestValue(storage.delete(key(scope, attemptId, row.entryId)));
-      }
-      await done;
-    },
-    async deleteScope(scope) {
-      const db = await database();
-      const transaction = db.transaction("screenshots", "readwrite");
-      const done = transactionDone(transaction);
-      const storage = transaction.objectStore("screenshots");
-      const rows = await requestValue(storage.getAll());
-      for (const row of rows || []) {
-        if (row?.scope === scope)
-          await requestValue(storage.delete(key(scope, row.attemptId, row.entryId)));
-      }
-      await done;
+  async function save(scope, attemptId, entryId, dataUrl) {
+    const db = await database();
+    const transaction = db.transaction("screenshots", "readwrite");
+    const done = transactionDone(transaction);
+    const storage = transaction.objectStore("screenshots");
+    const id = key(scope, attemptId, entryId);
+    await requestValue(storage.put({ scope, attemptId, entryId, dataUrl }, id));
+    await done;
+  }
+  async function load(scope, attemptId, entryId) {
+    const db = await database();
+    const transaction = db.transaction("screenshots", "readonly");
+    const done = transactionDone(transaction);
+    const result = await requestValue(transaction.objectStore("screenshots").get(key(scope, attemptId, entryId)));
+    await done;
+    return typeof result?.dataUrl === "string" ? result.dataUrl : null;
+  }
+  async function deleteRow(scope, attemptId, entryId) {
+    const db = await database();
+    const transaction = db.transaction("screenshots", "readwrite");
+    const done = transactionDone(transaction);
+    await requestValue(transaction.objectStore("screenshots").delete(key(scope, attemptId, entryId)));
+    await done;
+  }
+  async function deleteAttempt(scope, attemptId) {
+    const db = await database();
+    const transaction = db.transaction("screenshots", "readwrite");
+    const done = transactionDone(transaction);
+    const storage = transaction.objectStore("screenshots");
+    const rows = await requestValue(storage.getAll());
+    for (const row of rows || []) {
+      if (row?.scope === scope && row?.attemptId === attemptId)
+        await requestValue(storage.delete(key(scope, attemptId, row.entryId)));
     }
+    await done;
+  }
+  async function deleteScope(scope) {
+    const db = await database();
+    const transaction = db.transaction("screenshots", "readwrite");
+    const done = transactionDone(transaction);
+    const storage = transaction.objectStore("screenshots");
+    const rows = await requestValue(storage.getAll());
+    for (const row of rows || []) {
+      if (row?.scope === scope)
+        await requestValue(storage.delete(key(scope, row.attemptId, row.entryId)));
+    }
+    await done;
+  }
+  async function listByAttempt(attemptId) {
+    const db = await database();
+    const transaction = db.transaction("screenshots", "readonly");
+    const done = transactionDone(transaction);
+    const rows = await requestValue(transaction.objectStore("screenshots").getAll());
+    await done;
+    return (rows || []).filter((row) => row?.attemptId === attemptId);
+  }
+  async function saveQueued(scope, entryId, dataUrl) {
+    return await save(scope, QUEUED_SCREENSHOT_ATTEMPT_ID, entryId, dataUrl);
+  }
+  async function loadQueued(scope, entryId) {
+    return await load(scope, QUEUED_SCREENSHOT_ATTEMPT_ID, entryId);
+  }
+  async function deleteQueued(scope, entryId) {
+    return await deleteRow(scope, QUEUED_SCREENSHOT_ATTEMPT_ID, entryId);
+  }
+  async function listQueued() {
+    return await listByAttempt(QUEUED_SCREENSHOT_ATTEMPT_ID);
+  }
+  return {
+    save,
+    load,
+    deleteRow,
+    deleteAttempt,
+    deleteScope,
+    listByAttempt,
+    saveQueued,
+    loadQueued,
+    deleteQueued,
+    listQueued
   };
 }
 var doneReplayStore = createDoneReplayStore();

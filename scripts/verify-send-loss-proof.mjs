@@ -100,6 +100,95 @@ const chromeStub = {
   action: { onClicked: { addListener() {} } },
 };
 
+function createFakeIndexedDB() {
+  const rows = new Map();
+  class FakeRequest {
+    constructor() {
+      this.result = null;
+      this.error = null;
+      this.onsuccess = null;
+      this.onerror = null;
+    }
+    settle(mutation) {
+      queueMicrotask(() => {
+        mutation();
+        if (this.error) {
+          this.onerror?.(this);
+        } else {
+          this.onsuccess?.(this);
+        }
+      });
+    }
+  }
+  class FakeObjectStore {
+    put(value, rowKey) {
+      const request = new FakeRequest();
+      request.settle(() => {
+        rows.set(rowKey, value);
+        request.result = rowKey;
+      });
+      return request;
+    }
+    get(rowKey) {
+      const request = new FakeRequest();
+      request.settle(() => {
+        request.result = rows.get(rowKey);
+      });
+      return request;
+    }
+    getAll() {
+      const request = new FakeRequest();
+      request.settle(() => {
+        request.result = Array.from(rows.values());
+      });
+      return request;
+    }
+    delete(rowKey) {
+      const request = new FakeRequest();
+      request.settle(() => {
+        rows.delete(rowKey);
+      });
+      return request;
+    }
+  }
+  class FakeDatabase {
+    constructor(name, version) {
+      this.name = name;
+      this.version = version;
+      this.objectStoreNames = { contains: (storeName) => storeName === "screenshots" };
+    }
+    transaction(storeName) {
+      const store = new FakeObjectStore();
+      const transaction = {
+        objectStore: (name) => {
+          if (name !== storeName) throw new Error(`Unknown object store: ${name}`);
+          return store;
+        },
+        oncomplete: null,
+        onabort: null,
+        onerror: null,
+      };
+      setTimeout(() => {
+        transaction.oncomplete?.();
+      }, 0);
+      return transaction;
+    }
+    createObjectStore() {}
+  }
+  return {
+    rows,
+    open(name, version) {
+      const request = new FakeRequest();
+      setTimeout(() => {
+        request.result = new FakeDatabase(name, version);
+        request.onsuccess?.(request);
+      }, 0);
+      return request;
+    },
+  };
+}
+
+const fakeIndexedDB = createFakeIndexedDB();
 const sandbox = {
   chrome: chromeStub,
   fetch: fetchStub,
@@ -109,12 +198,13 @@ const sandbox = {
   setTimeout: globalThis.setTimeout,
   clearTimeout: globalThis.clearTimeout,
   console,
+  indexedDB: fakeIndexedDB,
 };
 vm.createContext(sandbox);
 vm.runInContext(backgroundSrc, sandbox, { filename: "background.js" });
 await new Promise((r) => setTimeout(r, 20));
 
-const { annotationQueues, claimedTabs, createAnnotationQueueStore } = sandbox;
+const { annotationQueues, claimedTabs, createAnnotationQueueStore, doneReplayStore } = sandbox;
 assert.equal(typeof sandbox.sendQueuedAnnotations, "function", "sendQueuedAnnotations is defined");
 
 function seedEntryBody(comment) {
@@ -586,6 +676,23 @@ function historyJson(tabId) {
   assert.equal(list.length, 1, "queue survives a fresh restore");
   assert.equal(list[0].comment, "restart-1");
   console.log("PASS 20: annotation queue survives a fresh restore from storage.local");
+}
+
+{
+  await doneReplayStore.saveQueued("sess-q", "e1", "data:image/png;base64,BBB");
+  assert.equal(await doneReplayStore.loadQueued("sess-q", "e1"), "data:image/png;base64,BBB", "21: queued screenshot loads back");
+  const storedRow = fakeIndexedDB.rows.get(JSON.stringify(["sess-q", "queued", "e1"]));
+  assert.equal(storedRow.scope, "sess-q", "21: row carries the scope");
+  assert.equal(storedRow.attemptId, "queued", "21: row carries the reserved attempt id");
+  assert.equal(storedRow.entryId, "e1", "21: row carries the entry id");
+  assert.equal(storedRow.dataUrl, "data:image/png;base64,BBB", "21: row carries the bytes");
+  const rows = await doneReplayStore.listQueued();
+  assert.equal(rows.length, 1, "21: listQueued finds the queued row");
+  assert.equal(rows[0].attemptId, "queued", "21: queued row carries the reserved attempt id");
+  assert.equal((await doneReplayStore.listByAttempt("attempt-other")).length, 0, "21: listByAttempt filters other attempts");
+  await doneReplayStore.deleteQueued("sess-q", "e1");
+  assert.equal(await doneReplayStore.loadQueued("sess-q", "e1"), null, "21: deleted queued row loads null");
+  console.log("PASS 21: replay store queues screenshots under the reserved attempt id");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
