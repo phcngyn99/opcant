@@ -712,6 +712,16 @@ function actionNode() {
   ]);
 }
 
+let panelVersion = chrome.runtime.getManifest?.().version || "";
+
+function versionNode() {
+  return panelVersion ? h("small", {
+    className: "panel-version",
+    text: `v${panelVersion}`,
+    attrs: { "aria-label": `Annotate version ${panelVersion}` }
+  }) : null;
+}
+
 function sendBarNode() {
   const count = state.queue.length;
   const label = state.pending ? "Sending…" : "Send";
@@ -721,7 +731,8 @@ function sendBarNode() {
       attrs: { type: "button", title: `Send ${count} ${count === 1 ? "annotation" : "annotations"}` },
       disabled: !count || state.pending,
       on: { click: sendQueue }
-    }, [h("span", { text: label })])
+    }, [h("span", { text: label })]),
+    versionNode()
   ]);
 }
 
@@ -1652,6 +1663,9 @@ function buildUI() {
     root.appendChild(connectedNode());
   else {
     root.appendChild(sessionsNode());
+    const version = versionNode();
+    if (version)
+      root.appendChild(version);
   }
   if (state.lightbox)
     root.appendChild(lightboxNode());
@@ -1811,6 +1825,13 @@ function sectionToggleNode(section, open) {
 }
 
 (async () => {
+  if (!panelVersion) {
+    try {
+      const response = await fetch("manifest.json");
+      if (response.ok)
+        panelVersion = (await response.json()).version || "";
+    } catch {}
+  }
   await readSectionPrefs();
   await refreshState();
   fetchSessions();
