@@ -157,7 +157,7 @@
         font: var(--font-size-sm)/1.5 var(--font-family-body);
       }
       form {
-        width: min(320px, calc(100vw - 2 * var(--spacing-3)));
+        width: min(440px, calc(100vw - 2 * var(--spacing-3)));
         max-width: calc(100vw - 2 * var(--spacing-3));
         max-height: calc(100dvh - 2 * var(--spacing-3));
         overflow: auto;
@@ -169,11 +169,45 @@
       .composer-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: var(--spacing-2);
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
         margin-block-end: var(--spacing-2);
       }
+      .composer-header[data-dragging] { cursor: grabbing; }
+      .element-toggle {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        padding: 0;
+      }
+      .element-toggle svg { width: 14px; height: 14px; transform: rotate(-90deg); }
+      .element-toggle[aria-expanded="true"] svg { transform: none; }
+      .element-list {
+        max-height: min(24dvh, 10rem);
+        overflow: auto;
+        overscroll-behavior: contain;
+        margin-block-end: var(--spacing-2);
+        padding: var(--spacing-1);
+        border-radius: var(--radius-element);
+        background: var(--color-background-muted);
+      }
+      .element-list button {
+        display: block;
+        width: 100%;
+        min-height: 28px;
+        padding-inline-start: calc(var(--spacing-2) + var(--depth) * var(--spacing-3));
+        text-align: start;
+        font: var(--font-size-sm)/1.4 var(--font-family-mono, monospace);
+      }
+      .element-list button:hover, .element-list button:focus-visible {
+        background: var(--color-background-surface);
+      }
+      .element-list button:focus-visible { outline-offset: -2px; }
+      .element-list p { margin: var(--spacing-2); color: var(--color-text-secondary); }
       .target {
+        flex: 1;
         overflow: hidden;
         min-width: 0;
         font-weight: var(--font-weight-semibold, 600);
@@ -201,7 +235,7 @@
       textarea {
         display: block;
         width: 100%;
-        min-height: 4em;
+        min-height: 6em;
         max-height: min(35dvh, 12em);
         field-sizing: content;
         resize: none;
@@ -375,10 +409,10 @@
         }
         .toolbar button { padding-inline: var(--spacing-1); min-height: 34px; }
         .toolbar .done { min-width: 44px; }
-        textarea { min-height: 3.25em; max-height: min(30dvh, 10em); }
+        textarea { min-height: 5em; max-height: min(30dvh, 10em); }
       }
       @media (max-height: 480px) {
-        textarea { min-height: 2.75em; max-height: min(28dvh, 8em); }
+        textarea { min-height: 4em; max-height: min(28dvh, 8em); }
         form { max-height: calc(100dvh - var(--spacing-2)); }
       }
   `;
@@ -402,9 +436,11 @@
             <span class="target-label"></span>
             <span class="target-type"></span>
           </div>
+          <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden>${glyph("m6 9 6 6 6-6")}</button>
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         </div>
-        <textarea rows="2" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
+        <div class="element-list" id="opc-element-list" role="group" aria-label="Selected element descendants" hidden></div>
+        <textarea rows="4" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <div class="add-split is-disabled" data-mode="main">
@@ -453,6 +489,9 @@
   const target = ui.querySelector(".target");
   const targetLabel = ui.querySelector(".target-label");
   const targetType = ui.querySelector(".target-type");
+  const composerHeader = ui.querySelector(".composer-header");
+  const elementToggle = ui.querySelector(".element-toggle");
+  const elementList = ui.querySelector(".element-list");
   const comment = ui.querySelector("textarea");
   const cancel = ui.querySelector(".cancel");
   const add = ui.querySelector("[type=submit]");
@@ -698,6 +737,12 @@
   }
 
   let lockedRect = null;
+  let pickedElement = null;
+  let composerPosition = null;
+  let composerDrag = null;
+  let mention = null;
+  let mentionMatches = [];
+  let treeOpen = false;
   let pointer = null;
   let pick = null;
   let saving = false;
@@ -715,13 +760,88 @@
     box.style.width = `${rect.width}px`;
     box.style.height = `${rect.height}px`;
   }
-  function elementAt(event) {
+  function elementAt(event, scoped = false) {
     surface.style.pointerEvents = "none";
     const element = document.elementFromPoint(event.clientX, event.clientY);
     surface.style.pointerEvents = "";
     if (!element || element === root)
       return null;
+    if (scoped)
+      return pickedElement?.contains(element) ? element : null;
     return element.closest("a[href], button, label, [role=button], [role=link]") || element;
+  }
+  function relativeSelector(element) {
+    const path = [];
+    for (let node = element; node !== pickedElement; node = node.parentElement) {
+      let ordinal = 1;
+      for (let peer = node.previousElementSibling; peer; peer = peer.previousElementSibling) {
+        if (peer.localName === node.localName)
+          ordinal++;
+      }
+      path.unshift(`${cssEscape(node.localName)}:nth-of-type(${ordinal})`);
+    }
+    return [":scope", ...path].join(" > ");
+  }
+  function readMention() {
+    const caret = comment.selectionStart;
+    if (!pickedElement || caret !== comment.selectionEnd)
+      return null;
+    const match = /(?:^|[\s([{])(@<?([\w#.:-]*))$/.exec(comment.value.slice(0, caret));
+    return match ? { start: caret - match[1].length, end: caret, query: match[2].toLowerCase() } : null;
+  }
+  function setTreeOpen(open) {
+    treeOpen = open && Boolean(pickedElement);
+    elementList.hidden = !treeOpen;
+    elementToggle.setAttribute("aria-expanded", String(treeOpen));
+    if (treeOpen)
+      renderElementList();
+    else
+      elementList.replaceChildren();
+    placeComposer();
+  }
+  function renderElementList() {
+    mentionMatches = [];
+    const rows = document.createDocumentFragment();
+    const query = mention?.query || "";
+    const walker = document.createTreeWalker(pickedElement, NodeFilter.SHOW_ELEMENT);
+    for (let child = walker.nextNode(); child && mentionMatches.length < 150; child = walker.nextNode()) {
+      if (query && ![child.localName, child.id, ...child.classList].some((name) => name.toLowerCase().includes(query.replace(/^[#.]/, ""))))
+        continue;
+      let depth = 0;
+      for (let parent = child.parentElement; parent !== pickedElement && depth < 5; parent = parent.parentElement)
+        depth++;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = child.localName;
+      button.style.setProperty("--depth", depth);
+      button.addEventListener("click", () => insertMention(child));
+      button.addEventListener("pointerenter", () => previewMention(child));
+      button.addEventListener("focus", () => previewMention(child));
+      mentionMatches.push(child);
+      rows.appendChild(button);
+    }
+    if (!mentionMatches.length) {
+      const empty = document.createElement("p");
+      empty.textContent = query ? "No matching elements" : "No child elements";
+      rows.appendChild(empty);
+    }
+    elementList.replaceChildren(rows);
+    elementList.scrollTop = 0;
+  }
+  function previewMention(element) {
+    highlight(element && pickedElement?.contains(element) ? element.getBoundingClientRect() : lockedRect);
+  }
+  function insertMention(element) {
+    if (saving || !pickedElement?.contains(element))
+      return;
+    const range = mention || { start: comment.selectionStart, end: comment.selectionEnd };
+    const prefix = range.start && !/\s/.test(comment.value[range.start - 1]) && !mention ? " " : "";
+    comment.setRangeText(`${prefix}@<${relativeSelector(element)}> `, range.start, range.end, "end");
+    mention = null;
+    previewMention(null);
+    setTreeOpen(false);
+    syncAddControls();
+    comment.focus({ preventScroll: true });
   }
   function onPointerDown(event) {
     if (!extensionAlive()) {
@@ -733,7 +853,7 @@
     const point = eventPoint(event);
     const moving = lockedRect && free && point.x >= lockedRect.x && point.y >= lockedRect.y
       && point.x < lockedRect.x + lockedRect.width && point.y < lockedRect.y + lockedRect.height;
-    if (lockedRect && !moving)
+    if (lockedRect && !moving && !mention)
       return;
     event.preventDefault();
     pointer = { id: event.pointerId, ...point, moving };
@@ -754,7 +874,9 @@
         highlight(draggedRect(event));
       return;
     }
-    if (!lockedRect && !free)
+    if (mention && !pointer)
+      previewMention(elementAt(event, true));
+    else if (!lockedRect && !free)
       highlight(elementAt(event)?.getBoundingClientRect());
   }
   function eventPoint(event) {
@@ -792,6 +914,12 @@
     const moving = pointer.moving;
     const rect = free ? draggedRect(event) : null;
     resetPointer();
+    if (mention) {
+      const element = !moved && elementAt(event, true);
+      if (element)
+        insertMention(element);
+      return;
+    }
     if (free) {
       if (!moved || rect.width < 4 || rect.height < 4)
         return;
@@ -810,7 +938,7 @@
     if (!moved) {
       const element = elementAt(event);
       if (element)
-        lock(describeElement(element));
+        lock(describeElement(element), element);
     }
   }
   function placeComposer() {
@@ -820,6 +948,11 @@
     const { x, y, width, height } = lockedRect;
     const maxLeft = innerWidth - composer.offsetWidth - gap;
     const maxTop = innerHeight - composer.offsetHeight - gap;
+    if (composerPosition) {
+      composer.style.left = `${Math.max(gap, Math.min(composerPosition.x, maxLeft))}px`;
+      composer.style.top = `${Math.max(gap, Math.min(composerPosition.y, maxTop))}px`;
+      return;
+    }
     if (composer.dataset.fullScreen === "true") {
       composer.style.left = `${(innerWidth - composer.offsetWidth) / 2}px`;
       composer.style.top = `${Math.max(gap, maxTop)}px`;
@@ -844,7 +977,11 @@
     errorText.hidden = !message;
     placeComposer();
   }
-  function lock(element) {
+  function lock(element, node = null) {
+    pickedElement = node;
+    composerPosition = null;
+    elementToggle.hidden = !node;
+    setTreeOpen(false);
     hint.textContent = "";
     lockedRect = element.rect;
     box.classList.add("locked");
@@ -871,6 +1008,10 @@
   }
   function reset() {
     lockedRect = null;
+    pickedElement = null;
+    composerPosition = null;
+    mention = null;
+    setTreeOpen(false);
     pick = null;
     comment.value = "";
     showError("");
@@ -904,6 +1045,9 @@
     if (saving || pointer?.moving || !pick || !comment.value.trim())
       return;
     saving = true;
+    mention = null;
+    setTreeOpen(false);
+    previewMention(null);
     cancel.disabled = true;
     syncAddControls();
     const addLabel = add.querySelector(".add-label");
@@ -958,7 +1102,12 @@
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (lockedRect)
+      if (treeOpen) {
+        mention = null;
+        previewMention(null);
+        setTreeOpen(false);
+        comment.focus({ preventScroll: true });
+      } else if (lockedRect)
         void cancelDraft();
       else if (free)
         setFree(false);
@@ -975,7 +1124,7 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     if (!event.repeat)
-      lock(describeElement(element));
+      lock(describeElement(element), element);
   }
   function onScroll() {
     if (!lockedRect)
@@ -1040,7 +1189,7 @@
   surface.addEventListener("pointermove", onPointerMove);
   surface.addEventListener("pointerup", onPointerUp);
   surface.addEventListener("lostpointercapture", () => { if (pointer) resetPointer(); });
-  surface.addEventListener("pointerleave", () => { if (!pointer && !lockedRect) highlight(null); });
+  surface.addEventListener("pointerleave", () => { if (!pointer) highlight(lockedRect); });
   surface.addEventListener("wheel", (event) => { if (lockedRect || pointer) event.preventDefault(); }, { passive: false });
   surface.addEventListener("contextmenu", (event) => event.preventDefault());
   ui.addEventListener("click", (event) => event.stopPropagation());
@@ -1055,14 +1204,69 @@
   doneButton.addEventListener("click", exit);
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);
+  elementToggle.addEventListener("click", () => {
+    if (treeOpen) {
+      mention = null;
+      previewMention(null);
+    }
+    setTreeOpen(!treeOpen);
+  });
+  elementList.addEventListener("pointerleave", () => previewMention(null));
+  elementList.addEventListener("focusout", (event) => {
+    if (!elementList.contains(event.relatedTarget))
+      previewMention(null);
+  });
+  composerHeader.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest("button"))
+      return;
+    event.preventDefault();
+    const rect = composer.getBoundingClientRect();
+    composerDrag = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    composerHeader.dataset.dragging = "";
+    composerHeader.setPointerCapture(event.pointerId);
+  });
+  composerHeader.addEventListener("pointermove", (event) => {
+    if (!composerHeader.hasPointerCapture(event.pointerId) || !composerDrag)
+      return;
+    composerPosition = { x: event.clientX - composerDrag.x, y: event.clientY - composerDrag.y };
+    placeComposer();
+  });
+  composerHeader.addEventListener("lostpointercapture", () => {
+    composerDrag = null;
+    delete composerHeader.dataset.dragging;
+  });
+  function updateMention() {
+    const wasMentioning = Boolean(mention);
+    mention = readMention();
+    if (mention || wasMentioning)
+      setTreeOpen(Boolean(mention));
+  }
   comment.addEventListener("input", () => {
+    updateMention();
     syncAddControls();
     placeComposer();
   });
+  comment.addEventListener("click", updateMention);
+  comment.addEventListener("keyup", (event) => {
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+      updateMention();
+  });
   comment.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing)
+    if (event.isComposing)
+      return;
+    if (mention && event.key === "ArrowDown" && mentionMatches.length) {
+      event.preventDefault();
+      elementList.querySelector("button")?.focus();
+      return;
+    }
+    if (event.key !== "Enter" || event.shiftKey)
       return;
     event.preventDefault();
+    if (mention) {
+      if (mentionMatches.length)
+        insertMention(mentionMatches[0]);
+      return;
+    }
     composer.requestSubmit();
   });
   try {
