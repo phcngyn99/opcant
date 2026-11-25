@@ -160,9 +160,12 @@ function pass(name) {
 }
 {
   const html = new FakeElement("html", {});
+  const body = new FakeElement("body", {});
   const grand = new FakeElement("div", { id: "card" }, [
     new FakeElement("ul", {}, [new FakeElement("li", { text: "item" })]),
   ]);
+  body.parentElement = html;
+  body.ownerDocument = { documentElement: html };
   grand.ownerDocument = { documentElement: html };
   html.ownerDocument = { documentElement: html };
   const ul = grand.children[0];
@@ -178,9 +181,13 @@ function pass(name) {
   assert.equal(shrinkSelection(stack), ul, "shrink pops back one level");
   assert.equal(shrinkSelection(stack), li, "shrink pops back to the original");
   assert.equal(shrinkSelection(stack), null, "shrinking below the original is a no-op (null)");
-  const emptyStack = [];
-  assert.equal(growSelection(html, emptyStack), null, "growing at documentElement is a no-op");
-  assert.equal(emptyStack.length, 0, "no-op grow does not push the ceiling onto the stack");
+  const orphan = new FakeElement("div", { id: "orphan" });
+  const nullParentStack = [];
+  assert.equal(growSelection(html, nullParentStack), null, "growing a node with a null parentElement is null");
+  assert.equal(nullParentStack.length, 0, "null-parent no-op does not push");
+  const ceilingStack = [];
+  assert.equal(growSelection(body, ceilingStack), null, "growing a child of documentElement is null");
+  assert.equal(ceilingStack.length, 0, "ceiling no-op does not push");
   pass("grow climbs to the parent and shrink restores the original root");
 }
 {
