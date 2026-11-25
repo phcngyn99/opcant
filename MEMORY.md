@@ -446,3 +446,24 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   unavailable plugin. Startup only orphans screenshots whose metadata is gone.
 - Manifest adds `unlimitedStorage` so history + bytes fit without quota errors.
 
+## 2026-11-25 — hierarchy selection for picked elements (1.13.0)
+
+- Plan: `docs/plans/2026-11-25-hierarchy-selection.md`.
+- While a pick target is locked, `Alt+↑` grows the selection to the parent
+  element and `Alt+↓` shrinks back down the visited chain. Stack semantics:
+  grow pushes, shrink pops; the clicked element is the floor and
+  `document.documentElement` is the ceiling. Plain `↑`/`↓` work when focus is
+  outside the comment field. Selection details adds Grow and Shrink buttons
+  with the same effect.
+- Re-locked re-picks reuse the existing `selection_pick` reposition path: the
+  guard was extended from region-only to also accept locked selections.
+- `elementStack` is persisted on queue entries, so a queued element annotation
+  can be re-cropped to a parent or an earlier element from the queue row.
+  Re-crop re-locates with `document.querySelector(selector)` with an origin
+  guard before AND after capture; if the page has changed, the entry is left
+  untouched.
+- Capture writes are bytes-first: screenshot bytes overwrite only after the
+  metadata is committed.
+- `describeGrownParentElement` is a third serialized copy of the describe
+  logic; structural parity tests keep it in sync with the originals.
+

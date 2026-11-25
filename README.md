@@ -6,10 +6,17 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.12.0**.
+Current extension version: **1.13.0**.
 
 After picking a target, expand **Selection details** for the page URL, selector, DOM
-path, role, text, and viewport bounds when available.
+path, role, text, and viewport bounds when available. While the target is locked,
+`Alt+↑` grows the selection to the parent element and `Alt+↓` shrinks back down the
+visited chain (plain `↑`/`↓` work when focus is outside the comment field). Grow and
+Shrink buttons in Selection details do the same. The crop, selector, DOM path, and
+bounds follow the current selection.
+
+Queued element annotations can be re-cropped to a parent or an earlier element from
+the queue row. If the page has changed, the entry is left untouched.
 
 The annotation queue, in-progress items, and done history survive a browser
 restart. Data is removed when the user clears or deletes it, or automatically
