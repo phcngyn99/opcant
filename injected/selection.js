@@ -245,7 +245,9 @@
       button[type="submit"]:hover:not(:disabled) { filter: brightness(1.12); }
       .add-split {
         position: relative;
-        display: inline-flex;
+        display: flex;
+        flex: 1 1 auto;
+        min-width: 0;
         align-items: stretch;
         border-radius: var(--radius-element);
         overflow: visible;
@@ -264,9 +266,8 @@
       .add-split button[type="submit"] {
         position: relative;
         border-radius: var(--radius-element) 0 0 var(--radius-element);
-        width: 3.5rem;
-        min-width: 3.5rem;
-        max-width: 3.5rem;
+        flex: 1 1 auto;
+        min-width: 0;
         justify-content: center;
         align-items: center;
         padding: 6px 8px 4px;
@@ -282,10 +283,6 @@
         padding: 0;
         font-weight: var(--font-weight-semibold, 600);
       }
-      .add-d2 {
-        position: relative;
-        display: inline-block;
-      }
       .add-split:not(.is-disabled) button[type="submit"]:hover:not(:disabled) {
         background: color-mix(in srgb, var(--color-icon-orange) 88%, var(--color-background-surface));
         filter: none;
@@ -294,42 +291,15 @@
         background: transparent;
         color: inherit;
       }
-      .add-mode-pill {
-        position: absolute;
-        top: -7px;
-        left: 0;
-        z-index: 1;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 8px;
-        min-width: 0;
-        max-width: 8px;
-        box-sizing: border-box;
-        height: 7px;
-        overflow: hidden;
-        background: transparent;
-        color: var(--color-on-accent);
-        font-size: 0;
-        font-weight: var(--font-weight-semibold, 600);
-        line-height: 1;
-        pointer-events: none;
-      }
-      .add-mode-pill::before {
-        content: "M";
-        font-size: 6px;
-      }
-      .add-mode-pill[data-mode="sub"]::before { content: "S"; }
-      .add-split.is-disabled .add-mode-pill {
-        color: var(--color-text-secondary);
-      }
       .add-mode-toggle {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 28px;
+        gap: var(--spacing-1);
         min-height: 32px;
-        padding: 0;
+        min-inline-size: 5rem;
+        padding: 0 var(--spacing-2);
+        white-space: nowrap;
         border: 0;
         border-radius: 0 var(--radius-element) var(--radius-element) 0;
         background: color-mix(in srgb, var(--color-on-accent) 12%, transparent);
@@ -437,9 +407,10 @@
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
           <div class="add-split is-disabled" data-mode="main">
             <button type="submit" title="Add annotation (Enter)" disabled>
-              <span class="add-label">Ad<span class="add-d2">d<span class="add-mode-pill" data-role="mode-pill" data-mode="main">Main</span></span></span>
+              <span class="add-label">Add</span>
             </button>
-            <button type="button" class="add-mode-toggle" aria-label="Choose annotation target" aria-haspopup="menu" aria-expanded="false" title="Choose target" disabled>
+            <button type="button" class="add-mode-toggle" aria-label="Annotation target: Main" aria-haspopup="menu" aria-expanded="false" title="Choose target" disabled>
+              <span class="add-mode-label">Main</span>
               ${glyph("m6 9 6 6 6-6")}
             </button>
             <div class="add-mode-menu" role="menu" aria-label="Annotation target" data-open="false" hidden>
@@ -484,7 +455,7 @@
   const cancel = ui.querySelector(".cancel");
   const add = ui.querySelector("[type=submit]");
   const addSplit = ui.querySelector(".add-split");
-  const modePill = ui.querySelector('[data-role="mode-pill"]');
+  const modeLabel = ui.querySelector(".add-mode-label");
   const modeToggle = ui.querySelector(".add-mode-toggle");
   const modeMenu = ui.querySelector(".add-mode-menu");
   const modeOptions = Array.from(ui.querySelectorAll(".add-mode-option"));
@@ -498,10 +469,9 @@
     targetMode = mode === "subagent" ? "subagent" : "main";
     if (addSplit)
       addSplit.dataset.mode = targetMode;
-    if (modePill) {
-      modePill.textContent = MODE_LABEL[targetMode];
-      modePill.dataset.mode = targetMode;
-    }
+    const label = MODE_LABEL[targetMode];
+    modeLabel.textContent = label;
+    modeToggle.setAttribute("aria-label", `Annotation target: ${label}`);
     for (const option of modeOptions) {
       const on = option.dataset.mode === targetMode;
       option.setAttribute("aria-checked", on ? "true" : "false");
@@ -930,7 +900,6 @@
     syncAddControls();
     const addLabel = add.querySelector(".add-label");
     if (addLabel) addLabel.textContent = "Adding…";
-    if (modePill) modePill.hidden = true;
     comment.readOnly = true;
     showError("");
     try {
@@ -958,7 +927,6 @@
       cancel.disabled = false;
       syncAddControls();
       if (addLabel) addLabel.textContent = "Add";
-      if (modePill) modePill.hidden = false;
       comment.readOnly = false;
       if (lockedRect)
         comment.focus({ preventScroll: true });
