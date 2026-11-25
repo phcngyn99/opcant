@@ -109,12 +109,12 @@ function createFakeIndexedDB() {
       this.error = null;
       this.onsuccess = null;
       this.onerror = null;
-      this.transactionFailed = null;
+      this.failTransaction = null;
     }
     settle(mutation) {
       queueMicrotask(() => {
         if (this.error) {
-          this.transactionFailed?.();
+          this.failTransaction?.();
           this.onerror?.(this);
           return;
         }
@@ -129,7 +129,7 @@ function createFakeIndexedDB() {
     }
     wire(request) {
       const transaction = this.transaction;
-      request.transactionFailed = () => {
+      request.failTransaction = () => {
         transaction.failed = true;
         transaction.error = request.error;
       };

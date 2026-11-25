@@ -552,3 +552,8 @@ Call it in the init path after restores (fire-and-forget with `.catch(() => {})`
 - [ ] Manual: queue note → quit Chrome → reopen → to-do/in-progress/done intact, images render, send works
 - [ ] Manual: stop OpenCode plugin → panel refresh → claim purged, panel shows disconnected
 - [ ] README + MEMORY.md updated, version bumped
+
+## Review-driven addenda
+
+1. Legacy entries queued before this feature carry inline bytes in storage; on first restore after the upgrade they keep `hasScreenshot: true` but the bytes are not backfilled into IndexedDB. One-time loss, bounded: the previous build kept the bytes in `chrome.storage.session`, cleared at browser restart. Accepted in the decision log's spirit; no migration.
+2. Task 7's orphan sweep must treat a row as referenced only via queue entries; entries whose bytes failed cleanup reference nothing, so the sweep keys off `hasScreenshot`-flagged queue entries only.
