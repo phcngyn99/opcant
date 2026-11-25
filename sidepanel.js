@@ -757,19 +757,6 @@ function actionNode() {
 }
 
 function sendBarNode() {
-  if (state.editingDoneId && state.editingDoneEntryId) {
-    const attemptId = state.editingDoneId;
-    const entryId = state.editingDoneEntryId;
-    return h("div", { className: "send-bar" }, [
-      h("button", {
-        className: "btn full send",
-        text: state.doneBusy ? "Resending…" : "Resend",
-        attrs: { type: "button", title: "Resend edited prompt with original screenshot" },
-        disabled: state.doneBusy || !state.editDonePrompt.trim() || !state.doneShots[`${attemptId}:${entryId}`],
-        on: { click: resendDone }
-      })
-    ]);
-  }
   const count = state.queue.length;
   const label = state.pending ? "Sending…" : "Send";
   return h("div", { className: "send-bar" }, [
@@ -882,6 +869,19 @@ function doneNode() {
             : null,
           editing && state.doneShotErrors[key]
             ? h("div", { className: "done-shot-error", text: "Original screenshot unavailable. Resend is disabled." , attrs: { role: "status" } })
+            : null,
+          editing
+            ? h("button", {
+              className: "btn small done-resend",
+              text: state.doneBusy ? "Resending…" : "Resend",
+              attrs: {
+                type: "button",
+                "aria-label": "Resend edited prompt with original screenshot",
+                title: "Resend edited prompt with original screenshot"
+              },
+              disabled: state.doneBusy || !state.editDonePrompt.trim() || !state.doneShots[key],
+              on: { click: resendDone }
+            })
             : null,
           h("button", {
             className: "btn small ghost done-edit",

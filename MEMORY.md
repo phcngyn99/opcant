@@ -467,3 +467,12 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - `describeGrownParentElement` is a third serialized copy of the describe
   logic; structural parity tests keep it in sync with the originals.
 
+
+## 2026-11-25 — Resend lives in the Done section (1.13.1)
+
+- The main Send button no longer turns into Resend while a done prompt is
+  being edited. `sendBarNode` always renders the queue Send bar.
+- Resend is a small `btn small done-resend` button in the Done detail,
+  grid column 1 under the prompt textarea, with Cancel (the pencil toggle)
+  staying in column 2. Disabled while busy, on an empty prompt, or when the
+  original screenshot is unavailable.

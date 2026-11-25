@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.13.0**.
+Current extension version: **1.13.1**.
 
 After picking a target, expand **Selection details** for the page URL, selector, DOM
 path, role, text, and viewport bounds when available. While the target is locked,
@@ -80,7 +80,8 @@ The extension cannot start OpenCode itself.
    expand for image + full prompt.
 7. **Done** keeps each sent batch until all target sessions report completion.
    Edit a completed prompt with the pencil, then resend it with its original
-   screenshot.
+   screenshot using the small **Resend** button under the prompt field. The
+   main **Send** button stays on the queue.
    Send waits when the target chat is busy or the same target has a running
    batch; queued notes stay available until it is idle.
 
