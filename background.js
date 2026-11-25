@@ -2201,14 +2201,12 @@ function createAnnotationQueueStore() {
     },
     async purge(tabId) {
       const attemptIds = (sendHistory.get(tabId) || []).map((record) => record.attemptId);
-      const queuedIds = (queues.get(tabId) || []).filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
       queues.delete(tabId);
       sendHistory.delete(tabId);
       inFlightSends.delete(tabId);
       await save();
       await Promise.all([
         deleteReplayAttempts(tabId, attemptIds),
-        Promise.all(queuedIds.map((id) => doneReplayStore.deleteQueued(tabId, id).catch(() => {}))),
         doneReplayStore.deleteScope(tabId).catch(() => {}),
       ]);
     },
@@ -2433,6 +2431,10 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
         continue;
       }
       const baselineActivity = await fetchSessionActivity(claim, sessionId);
+      if (baselineActivity?.missing) {
+        errors.push("This OpenCode session is gone; reconnect the panel");
+        continue;
+      }
       if (typeof baselineActivity?.instanceId !== "string" || !Number.isInteger(baselineActivity.executionId)) {
         errors.push("Restart the OpenCode plugin to enable Done tracking");
         continue;

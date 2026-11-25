@@ -1011,4 +1011,29 @@ async function flush() {
   console.log("PASS 34: unreachable plugin keeps claim, queue, history, and byte rows");
 }
 
+{
+  const tab = 138;
+  annotationBodies = [];
+  setClaim(tab, "sess-gone");
+  const entryId = await seedEntry(tab, "entry for a gone session");
+  fetchPlan.activity = [{
+    status: 404,
+    payload: { ok: false, error: "Session is closed or not available in this OpenCode instance" },
+  }];
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "35: send reports failure for a gone session");
+  assert.match(res.error, /session is gone/i, "35: error names the gone session");
+  assert.equal(annotationBodies.length, 0, "35: no annotation is posted");
+  assert.equal(
+    JSON.stringify(annotationQueues.list("sess-gone").map((e) => e.id)),
+    JSON.stringify([entryId]),
+    "35: entry stays queued for the next panel open"
+  );
+  const hist = annotationQueues.listHistory("sess-gone");
+  assert.equal(hist.length, 1, "35: one attempt record");
+  assert.equal(hist[0].status, "failed", "35: history records the failed attempt");
+  assert.equal(hist[0].sentCount, 0, "35: nothing was delivered");
+  console.log("PASS 35: dead session send fails with clear copy and keeps the queue for purge");
+}
+
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
