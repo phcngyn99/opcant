@@ -193,12 +193,22 @@
         border-radius: var(--radius-element);
         background: var(--color-background-muted);
       }
-      .element-list[data-preview] {
+      .element-css, .mention-detail {
+        padding: var(--spacing-2);
+        background: var(--color-background-muted);
+        border-radius: var(--radius-element);
+        color: var(--color-text-primary);
+        font-size: var(--font-size-sm);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .element-css { max-height: 9rem; overflow: auto; margin: 0 0 var(--spacing-2); }
+      .mention-detail {
         position: fixed;
         z-index: 3;
+        max-width: min(24rem, calc(100vw - 24px));
+        box-shadow: var(--shadow-med);
         pointer-events: none;
-        max-height: min(24dvh, 10rem, var(--preview-space));
-        box-shadow: 0 0 0 1px var(--color-border), var(--shadow-med);
       }
       .element-list button {
         display: block;
@@ -287,11 +297,21 @@
         color: transparent;
       }
       .mention-mirror mark {
-        color: inherit;
-        background: color-mix(in srgb, var(--color-background-orange) 30%, transparent);
+        position: relative;
+        color: transparent;
+        background: var(--color-icon-orange);
         border-radius: var(--radius-inner);
         box-shadow: 0 0 0 1px var(--color-icon-orange);
         box-decoration-break: clone;
+      }
+      .mention-mirror mark::after {
+        content: attr(data-token);
+        position: absolute;
+        inset: 0;
+        color: var(--color-on-accent);
+        font-size: 0.85em;
+        text-align: center;
+        white-space: nowrap;
       }
       textarea::placeholder { color: var(--color-text-secondary); }
       textarea:focus-visible {
@@ -487,9 +507,12 @@
             <span class="target-type"></span>
           </div>
           <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/><path class="expand-stroke" d="M12 5v14"/></svg></button>
+          <button type="button" class="css-toggle" aria-controls="opc-element-css" aria-expanded="false" title="Show computed CSS" hidden>CSS</button>
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         </div>
         <div class="element-list" id="opc-element-list" role="group" aria-label="Selected element descendants" hidden></div>
+        <pre class="element-css" id="opc-element-css" aria-label="Computed CSS" tabindex="0" hidden></pre>
+        <div class="mention-detail" aria-hidden="true" hidden></div>
         <div class="note-field">
           <textarea rows="4" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
           <div class="mention-layer" aria-hidden="true"><div class="mention-mirror"></div></div>
@@ -545,6 +568,10 @@
   const composerHeader = ui.querySelector(".composer-header");
   const elementToggle = ui.querySelector(".element-toggle");
   const elementList = ui.querySelector(".element-list");
+  const cssToggle = ui.querySelector(".css-toggle");
+  const cssPanel = ui.querySelector(".element-css");
+  const mentionDetail = ui.querySelector(".mention-detail");
+  let inspectedElement = null;
   const comment = ui.querySelector("textarea");
   const mentionMirror = ui.querySelector(".mention-mirror");
   const mentionReferences = new Map();
@@ -885,7 +912,16 @@
       button.textContent = child.localName;
       button.toggleAttribute("data-branch", child.childElementCount > 0);
       button.style.setProperty("--depth", depth);
-      button.addEventListener("click", () => insertMention(child));
+      button.addEventListener("click", () => {
+        if (mention) {
+          insertMention(child);
+          return;
+        }
+        inspectedElement = child;
+        previewTreeRow(child);
+        if (!cssPanel.hidden)
+          renderElementCss();
+      });
       button.addEventListener("pointerenter", () => previewTreeRow(child));
       button.addEventListener("focus", () => previewTreeRow(child));
       mentionMatches.push(child);
@@ -919,45 +955,30 @@
         elementList.scrollTop -= listRect.top - rowRect.top;
     }
   }
+  function renderElementCss() {
+    const element = pickedElement?.contains(inspectedElement) ? inspectedElement : pickedElement;
+    if (!element)
+      return;
+    const style = getComputedStyle(element);
+    const properties = ["display", "position", "width", "height", "margin", "padding", "gap", "color", "background-color", "font-family", "font-size", "line-height", "border", "border-radius"];
+    cssPanel.textContent = `${relativeSelector(element)} {\n${properties.map((name) => `  ${name}: ${style.getPropertyValue(name)};`).join("\n")}\n}`;
+    placeComposer();
+  }
   function showMentionHover(element) {
     if (element === hoveredMention)
       return;
     hoveredMention = element;
     previewMention(element);
-    if (!element) {
-      if (elementList.hasAttribute("data-preview")) {
-        elementList.removeAttribute("data-preview");
-        elementList.hidden = !treeOpen;
-        elementList.inert = false;
-        elementList.removeAttribute("style");
-        if (treeOpen)
-          renderElementList();
-        else
-          elementList.replaceChildren();
-      }
-      if (treeOpen)
-        markMentionBranch(null);
+    if (treeOpen)
+      markMentionBranch(element);
+    mentionDetail.hidden = !element;
+    if (!element)
       return;
-    }
-    if (!treeOpen) {
-      const rect = composer.getBoundingClientRect();
-      const gap = 8;
-      const below = innerHeight - rect.bottom - gap;
-      const above = rect.top - gap;
-      const useBelow = below >= 120 || below >= above;
-      elementList.dataset.preview = "";
-      elementList.inert = true;
-      elementList.style.left = `${rect.left}px`;
-      elementList.style.width = `${rect.width}px`;
-      elementList.style.top = useBelow ? `${rect.bottom + gap}px` : "";
-      elementList.style.bottom = useBelow ? "" : `${innerHeight - rect.top + gap}px`;
-      elementList.style.setProperty("--preview-space", `${Math.max(0, useBelow ? below : above)}px`);
-      elementList.hidden = false;
-      renderElementList();
-    } else if (!mentionMatches.includes(element)) {
-      renderElementList();
-    }
-    markMentionBranch(element);
+    const rect = comment.getBoundingClientRect();
+    mentionDetail.textContent = `${relativeSelector(element)} · ${Math.round(element.getBoundingClientRect().width)} × ${Math.round(element.getBoundingClientRect().height)}`;
+    mentionDetail.style.left = `${Math.max(12, Math.min(rect.left, innerWidth - mentionDetail.offsetWidth - 12))}px`;
+    const below = rect.bottom + 8;
+    mentionDetail.style.top = `${below + mentionDetail.offsetHeight <= innerHeight - 12 ? below : Math.max(12, rect.top - mentionDetail.offsetHeight - 8)}px`;
   }
   const mentionToken = /(^|[\s([{])(@[a-z][a-z0-9-]*)(?![\w-])/g;
   function renderMentionPills() {
@@ -1025,13 +1046,11 @@
     highlight(element && pickedElement?.contains(element) ? element.getBoundingClientRect() : lockedRect);
   }
   function insertMention(element) {
-    if (saving || !pickedElement?.contains(element))
+    if (saving || !mention || !pickedElement?.contains(element))
       return;
-    const range = mention || { start: comment.selectionStart, end: comment.selectionEnd };
-    const prefix = range.start && !/\s/.test(comment.value[range.start - 1]) && !mention ? " " : "";
-    const typedToken = mention ? comment.value.slice(range.start, range.end) : "";
-    const token = mentionLabel(element, typedToken);
-    comment.setRangeText(`${prefix}${token} `, range.start, range.end, "end");
+    const { start, end } = mention;
+    const token = mentionLabel(element, comment.value.slice(start, end));
+    comment.setRangeText(`${token} `, start, end, "end");
     mention = null;
     previewMention(null);
     setTreeOpen(false);
@@ -1177,6 +1196,10 @@
     pickedElement = node;
     composerPosition = null;
     elementToggle.hidden = !node;
+    cssToggle.hidden = !node;
+    cssToggle.setAttribute("aria-expanded", "false");
+    cssPanel.hidden = true;
+    inspectedElement = node;
     setTreeOpen(false);
     hint.textContent = "";
     lockedRect = element.rect;
@@ -1403,6 +1426,14 @@
   doneButton.addEventListener("click", exit);
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);
+  cssToggle.addEventListener("click", () => {
+    cssPanel.hidden = !cssPanel.hidden;
+    cssToggle.setAttribute("aria-expanded", String(!cssPanel.hidden));
+    if (!cssPanel.hidden)
+      renderElementCss();
+    else
+      placeComposer();
+  });
   elementToggle.addEventListener("click", () => {
     if (treeOpen) {
       mention = null;
