@@ -662,14 +662,11 @@ function historyJson(tabId) {
   setAnnotationBehaviors([]);
   setClaim(tab, "sess-heart");
   claimedTabs.get(tab).trackedSessionIds = ["ses_sub_keep"];
-  // heartbeat path uses monitor internals; call claim via send which claims first
   await seedEntry(tab, "sub", { targetMode: "subagent" });
   await sandbox.sendQueuedAnnotations({ id: tab });
   const claim = claimedTabs.get(tab);
   assert.equal(claim.sessionId, "sess-heart", "15: main claim kept");
   assert.ok(claim.trackedSessionIds.includes("target-subagent-1"), "15: tracks delivered sub");
-  // simulate heartbeat body
-  const hb = sandbox; // use postJson indirectly via refresh claim if exported - fallback: claimRequestBody
   assert.equal(typeof sandbox.claimRequestBody, "function", "15: claimRequestBody available");
   const body = sandbox.claimRequestBody(tab, claim.sessionId, claim);
   assert.ok(body.trackedSessionIds.includes("target-subagent-1"), "15: heartbeat body carries tracked ids");

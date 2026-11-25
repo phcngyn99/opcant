@@ -277,7 +277,6 @@ export default {
         const info = await ctx.session.get({ sessionID })
         if (mode === "fork") remember(info || { id: sessionID, title, location: { directory } })
         else if (info && !info.parentID) {
-          // Child APIs that omit parentID would wrongly enter the picker; force forget.
           sessions.delete(sessionID)
         }
       } catch {

@@ -85,8 +85,13 @@ Menus and controls:
 - Click a **In progress** row to expand image + full prompt. Collapsed row shows the
   prompt with ellipsis. **×** clears that send record.
 - **Done** holds a sent batch after every target chat reports completion. Use
-  the pencil to edit one prompt, then **Resend** sends it with its original
-  screenshot. **Esc** or **Cancel** closes the edit.
+  the pencil to edit one prompt, then the small **Resend** button under the
+  prompt field sends it with its original screenshot. The main **Send** button
+  always acts on the queue. **Esc** or **Cancel** closes the edit.
+- While a pick target is locked, `Alt+↑` grows the selection to the parent
+  element and `Alt+↓` shrinks back down the visited chain. **Grow** and
+  **Shrink** buttons in Selection details do the same; queued element
+  annotations can be re-cropped from the queue row.
 - Sending waits while the target chat is busy or has an unfinished batch.
   Notes stay queued so each batch can keep its own completion state.
 - Dark is the default. The theme button switches the panel and page controls

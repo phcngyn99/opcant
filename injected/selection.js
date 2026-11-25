@@ -614,7 +614,6 @@
     modeMenu.dataset.open = "true";
     modeMenu.dataset.flip = "false";
     modeToggle.setAttribute("aria-expanded", "true");
-    // Keep menu in viewport: flip below if not enough room above.
     const mr = modeMenu.getBoundingClientRect();
     if (mr.top < 8)
       modeMenu.dataset.flip = "true";
@@ -635,8 +634,6 @@
     closeModeMenu();
   }
   function syncAddControls() {
-    // Mode chooser is available as soon as a target is locked — note text not required.
-    // Only the Add face waits for a non-empty note. Saving locks everything.
     const hasNote = !!comment.value.trim();
     const canMode = !!lockedRect && !saving;
     const canAdd = canMode && hasNote;
@@ -676,8 +673,6 @@
       closeModeMenu();
     });
   }
-  // Capture on the shadow root. document captures see the host only, so a page-
-  // level listener would treat every open-menu click as "outside" and close it.
   ui.addEventListener("pointerdown", (event) => {
     if (!modeMenu || modeMenu.dataset.open !== "true")
       return;
