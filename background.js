@@ -1327,13 +1327,16 @@ async function runAnnotationPicker(tabId) {
   return picked;
 }
 
-async function sendSelectionCommand(tabId, command) {
+async function sendSelectionMessage(tabId, command) {
   try {
-    const response = await chrome.tabs.sendMessage(tabId, { type: command });
-    return response?.ok === true;
+    return await chrome.tabs.sendMessage(tabId, { type: command });
   } catch {
-    return false;
+    return null;
   }
+}
+async function sendSelectionCommand(tabId, command) {
+  const response = await sendSelectionMessage(tabId, command);
+  return response?.ok === true;
 }
 async function exitSelectionSession(tabId) {
   selectionSessions.delete(tabId);
@@ -2929,10 +2932,7 @@ async function runMessageAction(message, tab, sender) {
     if (!tab.id)
       throw new Error("No active tab found");
     const command = message.direction === "grow" ? "opc_selection_grow" : "opc_selection_shrink";
-    let response = null;
-    try {
-      response = await chrome.tabs.sendMessage(tab.id, { type: command });
-    } catch {}
+    const response = await sendSelectionMessage(tab.id, command);
     if (!response)
       throw new Error("Selection is not active on the page.");
     return { ok: true, moved: response.ok === true };

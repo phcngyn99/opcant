@@ -933,7 +933,7 @@ function selectionNode() {
   if (details.length) {
     const detailsChildren = [
       h("summary", { text: "Selection details" }),
-      h("dl", {}, details.flatMap(([name, value]) => [
+      h("dl", { attrs: { "aria-live": "polite" } }, details.flatMap(([name, value]) => [
         h("dt", { text: name }),
         h("dd", { text: value })
       ]))
