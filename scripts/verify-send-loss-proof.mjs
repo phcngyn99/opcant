@@ -694,13 +694,25 @@ function historyJson(tabId) {
   await seedEntry(tab, "first batch");
   const first = await sandbox.sendQueuedAnnotations({ id: tab });
   assert.equal(first.ok, true, "17: first batch sends");
-  await seedEntry(tab, "second batch");
+  await seedEntry(tab, "second Main batch");
+  await seedEntry(tab, "independent Sub batch", { targetMode: "subagent" });
   const second = await sandbox.sendQueuedAnnotations({ id: tab });
-  assert.equal(second.ok, false, "17: overlapping same-target batch stays queued");
-  assert.match(second.error, /previous batch/, "17: blocked send explains why it waits");
-  assert.equal(annotationBodies.length, 1, "17: blocked batch is not delivered");
-  assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "17: blocked batch remains available");
-  console.log("PASS 17: same-target batches serialize until prior execution completes");
+  assert.equal(second.ok, true, "17: a busy Main does not fail a mixed send");
+  assert.equal(second.waiting, 1, "17: only the Main note waits");
+  assert.equal(second.sent, 1, "17: Sub sends immediately");
+  assert.equal(annotationBodies.at(-1).sessionId, "target-subagent-1");
+  assert.equal(annotationQueues.list(scopeOf(tab))[0].waitingToSend, true);
+  await seedEntry(tab, "unsent draft added later");
+  const done = { status: 200, payload: {
+    activity: { state: "done", updatedAt: new Date(Date.now() + 1000).toISOString(), instanceId: "plugin-test", executionId: 1 }
+  } };
+  fetchPlan.activity = Array(5).fill(done);
+  const panel = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab }, {});
+  fetchPlan.activity = [];
+  assert.equal(annotationBodies.at(-1).annotation.comment, "second Main batch");
+  assert.equal(panel.queue.length, 1, "17: automatic retry sends only the requested entry");
+  assert.equal(panel.queue[0].comment, "unsent draft added later");
+  console.log("PASS 17: Sub sends immediately while Main retries after completion");
 }
 
 {
@@ -715,8 +727,8 @@ function historyJson(tabId) {
   assert.equal(first.history.targetTaskCounts?.["sess-partial-serial"], 1, "18: partial record tracks delivered prompt count");
   setAnnotationBehaviors([]);
   const retry = await sandbox.sendQueuedAnnotations({ id: tab });
-  assert.equal(retry.ok, false, "18: retry waits for delivered prompt to finish");
-  assert.match(retry.error, /previous batch/, "18: partial target keeps serialization lock");
+  assert.equal(retry.ok, true, "18: retry is accepted while the delivered prompt finishes");
+  assert.equal(retry.waiting, 1, "18: partial target keeps serialization lock");
   assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "18: retry prompt remains queued");
   console.log("PASS 18: partial sends track delivered work and serialize retries");
 }
@@ -735,8 +747,8 @@ function historyJson(tabId) {
     }
   }];
   const res = await sandbox.sendQueuedAnnotations({ id: tab });
-  assert.equal(res.ok, false, "19: busy external target blocks delivery");
-  assert.match(res.error, /Wait until OpenCode is idle/, "19: busy target explains the wait");
+  assert.equal(res.ok, true, "19: busy external target defers delivery");
+  assert.equal(res.waiting, 1, "19: busy target records the waiting note");
   assert.equal(annotationBodies.length, 0, "19: busy target receives no new annotation");
   assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "19: queued annotation remains available");
   console.log("PASS 19: active OpenCode work blocks ambiguous batch delivery");

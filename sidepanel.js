@@ -972,6 +972,9 @@ function queueNode() {
       on: { click: clearQueue }
     })
   ]));
+  const waiting = queue.filter((entry) => entry.waitingToSend).length;
+  if (waiting)
+    root.appendChild(h("div", { className: "section-empty", text: `${waiting} waiting for an available target`, attrs: { role: "status" } }));
   if (state.sendFailed) {
     const delivered = state.sendFailed.sent || 0;
     const failed = state.sendFailed.failed || queue.length;

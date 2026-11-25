@@ -90,8 +90,8 @@ Menus and controls:
   always acts on the queue. **Esc** or the card’s **×** cancels editing. Outside edit mode, **×** clears the Done record.
 - While a pick target is locked, `Alt+↑` grows the selection to the parent
   element and `Alt+↓` shrinks back down the visited chain.
-- Sending waits while the target chat is busy or has an unfinished batch.
-  Notes stay queued so each batch can keep its own completion state.
+- Send delivers available Main and Sub groups independently. Notes waiting
+  on a busy target retry automatically while the connected panel is open.
 - The panel and page controls use dark mode.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
   at `chrome://extensions/shortcuts`.
