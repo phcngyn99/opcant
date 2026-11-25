@@ -1958,6 +1958,11 @@ function createAnnotationQueueStore() {
   async function deleteReplayAttempts(scope, attemptIds) {
     await Promise.all((attemptIds || []).map((attemptId) => doneReplayStore.deleteAttempt(scope, attemptId).catch(() => {})));
   }
+  function purgeQueuedBytes(tabId, list) {
+    const ids = (list || []).filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
+    for (const id of ids)
+      doneReplayStore.deleteQueued(tabId, id).catch(() => {});
+  }
   return {
     async restore() {
       const area = storage();
@@ -2100,18 +2105,14 @@ function createAnnotationQueueStore() {
       if (!list || !queues.delete(tabId))
         return false;
       await save();
-      const ids = list.filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
-      for (const id of ids)
-        doneReplayStore.deleteQueued(tabId, id).catch(() => {});
+      purgeQueuedBytes(tabId, list);
       return true;
     },
     async take(tabId) {
       const list = queues.get(tabId) || [];
       queues.delete(tabId);
       await save();
-      const ids = list.filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
-      for (const id of ids)
-        doneReplayStore.deleteQueued(tabId, id).catch(() => {});
+      purgeQueuedBytes(tabId, list);
       return list;
     },
     listHistory(tabId) {

@@ -693,8 +693,14 @@ function historyJson(tabId) {
 }
 
 function queuedKeysFor(scope) {
-  const prefix = JSON.stringify([scope, "queued"]).slice(0, -1);
-  return Array.from(fakeIndexedDB.rows.keys()).filter((rowKey) => rowKey.startsWith(prefix));
+  return Array.from(fakeIndexedDB.rows.keys()).filter((rowKey) => {
+    const parsed = JSON.parse(rowKey);
+    return parsed[0] === scope && parsed[1] === "queued";
+  });
+}
+
+async function flush() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 {
@@ -773,7 +779,7 @@ function queuedKeysFor(scope) {
   assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id1])), "24 setup: first byte row exists");
   assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id2])), "24 setup: second byte row exists");
   const removed = await store.remove("sess-del1", id1);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await flush();
   assert.equal(removed, true, "24: remove reports true");
   assert.ok(!fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id1])), "24: removed entry's byte row is gone");
   assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id2])), "24: other entry's byte row REMAINS");
@@ -789,7 +795,7 @@ function queuedKeysFor(scope) {
   await doneReplayStore.save("sess-keep", "attempt-x", "e9", "data:image/png;base64,ZZZ");
   assert.equal(queuedKeysFor("sess-del2").length, 2, "25 setup: two queued rows exist");
   const cleared = await store.clear("sess-del2");
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await flush();
   assert.equal(cleared, true, "25: clear reports true");
   assert.equal(queuedKeysFor("sess-del2").length, 0, "25: both queued rows gone");
   assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-keep", "attempt-x", "e9"])), "25: unrelated scope's HISTORY row untouched");
@@ -801,7 +807,7 @@ function queuedKeysFor(scope) {
   await store.restore();
   const id1 = await store.add("sess-del3", seedEntryBody("only"));
   const taken = await store.take("sess-del3");
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await flush();
   assert.equal(taken.length, 1, "26: take returns the entries");
   assert.equal(taken[0].id, id1, "26: taken list matches the queue entry");
   assert.equal(queuedKeysFor("sess-del3").length, 0, "26: queued byte row gone after take");
@@ -814,7 +820,7 @@ function queuedKeysFor(scope) {
   const id1 = await store.add("sess-del4", seedEntryBody("orphan me"));
   fakeIndexedDB.failNextDelete(new Error("delete exploded"));
   const removed = await store.remove("sess-del4", id1);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await flush();
   assert.equal(removed, true, "27: removal succeeds despite byte-delete failure");
   assert.equal(store.list("sess-del4").length, 0, "27: entry is gone from the queue");
   assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del4", "queued", id1])), "27: orphan byte row remains (sweep backstop covers it)");
