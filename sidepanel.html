@@ -87,6 +87,8 @@
         flex: none;
         z-index: 10;
         display: flex;
+        flex-direction: column;
+        gap: var(--spacing-1);
         margin-top: auto;
         margin-inline: calc(-1 * var(--spacing-4));
         margin-bottom: calc(-1 * var(--spacing-4));
@@ -94,6 +96,13 @@
         background: var(--paper);
         box-shadow: 0 -1px var(--line);
       }
+      .panel-version {
+        align-self: flex-end;
+        color: var(--ink-3);
+        font-size: var(--font-size-xs);
+        font-variant-numeric: tabular-nums;
+      }
+      .root > .panel-version { margin-block-start: auto; }
       .send-bar .btn { padding: var(--spacing-3) var(--spacing-4); font-size: var(--font-size-base); }
 
       .btn {
@@ -261,12 +270,13 @@
         min-height: 36px;
         justify-content: center;
         text-align: center;
-        background: var(--peri-tint);
+        background: transparent;
         color: var(--ink);
         box-shadow: none;
       }
       .picking-done:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--peri-tint) 70%, var(--wash));
+        background: transparent;
+        text-decoration: underline;
         color: var(--ink);
       }
 
