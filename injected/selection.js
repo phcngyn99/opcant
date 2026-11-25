@@ -191,6 +191,16 @@
         width: 28px;
         padding: 0;
       }
+      .composer-header .hierarchy-grip {
+        width: 28px;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        cursor: grab;
+        touch-action: none;
+      }
+      .composer-header[data-dragging] .hierarchy-grip { cursor: grabbing; }
+      .hierarchy-grip svg { width: 14px; height: 14px; }
       .element-toggle svg { width: 14px; height: 14px; transform: rotate(-90deg); }
       .element-toggle[aria-expanded="true"] svg { transform: none; }
       .element-list {
@@ -516,6 +526,7 @@
             <span class="target-label"></span>
             <span class="target-type"></span>
           </div>
+          <button type="button" class="hierarchy-grip" aria-label="Move element hierarchy" title="Drag to move, or use arrow keys" hidden>${glyph("M9 5h.1m5.9 0h.1M9 12h.1m5.9 0h.1M9 19h.1m5.9 0h.1")}</button>
           <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden>${glyph("m6 9 6 6 6-6")}</button>
           <button type="button" class="css-toggle" aria-controls="opc-element-css" aria-expanded="false" title="Show computed CSS" hidden>CSS</button>
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
@@ -579,6 +590,7 @@
   const targetLabel = ui.querySelector(".target-label");
   const targetType = ui.querySelector(".target-type");
   const composerHeader = ui.querySelector(".composer-header");
+  const hierarchyGrip = ui.querySelector(".hierarchy-grip");
   const elementToggle = ui.querySelector(".element-toggle");
   const elementList = ui.querySelector(".element-list");
   const cssToggle = ui.querySelector(".css-toggle");
@@ -705,13 +717,6 @@
   const previousFocus = document.activeElement;
   document.documentElement.appendChild(root);
 
-  function setTheme(theme) {
-    root.style.setProperty("color-scheme", theme === "light" || theme === "dark" ? theme : "dark", "important");
-  }
-  function onThemeChanged(changes, area) {
-    if (area === "local" && changes.theme)
-      setTheme(changes.theme.newValue);
-  }
   function runtimeSend(payload) {
     if (!extensionAlive())
       return Promise.reject(new Error("Extension reloaded. Refresh this page and try again."));
@@ -736,19 +741,6 @@
     pick = next;
     return next;
   }
-  async function loadTheme() {
-    if (!extensionAlive())
-      return;
-    try {
-      const { theme } = await chrome.storage.local.get("theme");
-      setTheme(theme);
-    } catch {}
-  }
-  try {
-    void loadTheme();
-    chrome.storage.onChanged.addListener(onThemeChanged);
-  } catch {}
-
   const ROLE_BY_TAG = {
     A: "link",
     BUTTON: "button",
@@ -899,6 +891,7 @@
       showMentionHover(null);
     treeOpen = open && Boolean(pickedElement);
     elementList.hidden = !treeOpen;
+    hierarchyGrip.hidden = !treeOpen;
     elementToggle.setAttribute("aria-expanded", String(treeOpen));
     if (treeOpen)
       renderElementList();
@@ -1452,7 +1445,6 @@
     window.removeEventListener("error", swallowInvalidated, true);
     try {
       chrome.runtime.onMessage.removeListener(onMessage);
-      chrome.storage.onChanged.removeListener(onThemeChanged);
     } catch {}
     const restoreFocus = document.activeElement === root;
     try {
@@ -1537,7 +1529,7 @@
     placeToolbar();
   });
   composerHeader.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || event.target.closest("button"))
+    if (!event.isPrimary || event.button !== 0 || (event.target.closest("button") && !hierarchyGrip.contains(event.target)))
       return;
     event.preventDefault();
     const rect = composer.getBoundingClientRect();
@@ -1554,6 +1546,15 @@
   composerHeader.addEventListener("lostpointercapture", () => {
     composerDrag = null;
     delete composerHeader.dataset.dragging;
+  });
+  hierarchyGrip.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
+    if (!step || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    event.preventDefault();
+    const rect = composer.getBoundingClientRect();
+    composerPosition = { x: rect.left + step[0], y: rect.top + step[1] };
+    placeComposer();
   });
   function updateMention() {
     const wasMentioning = Boolean(mention);

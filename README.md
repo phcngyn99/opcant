@@ -6,13 +6,12 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.13.2**.
+Current extension version: **1.13.3**.
 
 After picking a target, expand **Selection details** for the page URL, selector, DOM
 path, role, text, and viewport bounds when available. While the target is locked,
 `Alt+↑` grows the selection to the parent element and `Alt+↓` shrinks back down the
-visited chain (plain `↑`/`↓` work when focus is outside the comment field). Grow and
-Shrink buttons in Selection details do the same. The crop, selector, DOM path, and
+visited chain (plain `↑`/`↓` work when focus is outside the comment field). The crop, selector, DOM path, and
 bounds follow the current selection.
 
 Queued element annotations can be re-cropped to a parent or an earlier element from
@@ -54,7 +53,7 @@ Privacy: [docs/privacy.html](docs/privacy.html).
 That sends `connect_tab_to_session` and links the active tab to that OpenCode
 chat. No extra “open session” button is required.
 
-- After connect, header shows the session name, theme, and **Back to chats**.
+- After connect, header shows the session name and **Back to chats**.
 - Hover a row and click **×** to close that OpenCode session (`close_session`).
 - Refresh the list with the header refresh control.
 - **Alt+Shift+A** opens the panel. **Alt+Shift+S** opens panel and starts Pick
@@ -88,7 +87,7 @@ The extension cannot start OpenCode itself.
 While picking, the panel shows a centered **Done** button. Composer and mode
 menu clamp to the viewport on small screens. To do and In progress have
 chevrons, plain counts, and **Clear**. Failed sends keep unsent items for
-retry. Dark theme is default.
+retry. Annotate uses dark mode.
 
 ## Develop
 

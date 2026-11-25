@@ -87,7 +87,7 @@
         flex: none;
         z-index: 10;
         display: flex;
-        margin-top: 0;
+        margin-top: auto;
         margin-inline: calc(-1 * var(--spacing-4));
         margin-bottom: calc(-1 * var(--spacing-4));
         padding: var(--spacing-4);
@@ -125,7 +125,6 @@
       }
       .btn.full { width: 100%; }
       .btn { min-height: 34px; }
-      .theme-btn { flex: none; }
       .btn.ghost { box-shadow: none; background: transparent; color: var(--ink-2); }
       .btn.ghost:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
       .btn.confirm {
@@ -194,18 +193,7 @@
         display: grid;
         place-items: center;
       }
-      .theme-footer {
-        position: sticky;
-        bottom: 0;
-        z-index: 10;
-        display: flex;
-        justify-content: flex-end;
-        margin-top: auto;
-        background: var(--paper);
-      }
-      .theme-footer .theme-btn { width: 28px; height: 28px; }
-      .header-slot > .icon-btn,
-      .header-slot > .theme-btn {
+      .header-slot > .icon-btn {
         width: 28px;
         height: 28px;
       }
@@ -374,10 +362,6 @@
       .queue-mode-fork { color: var(--color-icon-orange); }
       .queue-mode-sub { color: var(--ink-2); }
       .queue-meta-row .queue-meta { min-width: 0; }
-      .queue-recrop {
-        display: flex;
-        gap: var(--spacing-2);
-      }
       .queue-dismiss {
         display: grid;
         place-items: center;

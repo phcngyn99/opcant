@@ -1,6 +1,5 @@
 const state = {
   loading: true,
-  theme: "dark",
   queueOpen: true,
   historyOpen: true,
   queueShots: {},
@@ -384,49 +383,6 @@ async function reselectElement() {
     render();
   } catch (error) {
     toast("error", error?.message || String(error));
-  }
-}
-
-async function navigateSelection(direction) {
-  if (state.pending)
-    return;
-  state.pending = true;
-  render();
-  try {
-    const response = await sendPanelMessage({ type: "selection_navigate", direction });
-    if (!response?.ok)
-      toast("error", response?.error || "Selection is not active on the page.");
-  } catch (error) {
-    toast("error", error?.message || "Selection is not active on the page.");
-  } finally {
-    state.pending = false;
-    render();
-  }
-}
-
-async function recropQueueElement(entry, direction) {
-  if (state.pending)
-    return;
-  state.pending = true;
-  render();
-  try {
-    const response = await sendPanelMessage({ type: "update_queue_element", id: entry.id, direction });
-    if (!response?.ok) {
-      toast("error", response?.error || "The annotation could not be re-cropped.");
-      return;
-    }
-    if (response.moved === false)
-      return;
-    const current = (state.queue || []).find((item) => item.id === entry.id);
-    if (current && response.element)
-      current.element = response.element;
-    if (response.previewUrl)
-      state.queueShots[entry.id] = response.previewUrl;
-  } catch (error) {
-    toast("error", error?.message || "The annotation could not be re-cropped.");
-  } finally {
-    state.pending = false;
-    render();
   }
 }
 
@@ -827,6 +783,19 @@ async function resendDone() {
   }
 }
 
+function doneEditButton(attempt, entry, inHeader) {
+  const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
+  return h("button", {
+    className: inHeader ? "icon-btn" : "btn small ghost done-edit",
+    attrs: {
+      type: "button",
+      "aria-label": editing ? "Cancel prompt edit" : `Edit prompt for ${entry.tag || "annotation"}`,
+      title: editing ? "Cancel editing" : "Edit prompt"
+    },
+    on: { click: () => editing ? cancelDoneEdit() : startDoneEdit(attempt, entry) }
+  }, [editing ? h("span", { text: inHeader ? "×" : "Cancel" }) : icon("pencil")]);
+}
+
 function doneNode() {
   const done = Array.isArray(state.done) ? state.done : [];
   const root = h("div", { className: "section done-section" });
@@ -845,15 +814,17 @@ function doneNode() {
   for (const attempt of done) {
     const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
     const row = h("div", { className: "history-item done-item" }, [
-      historyMarkNode("sent", false, { label: "Done", mark: "✓" }),
+      snapshots.length ? doneEditButton(attempt, snapshots[0], true) : h("span"),
       h("div", { className: "history-content" }, [
         h("div", { className: "history-summary", text: historySummary(snapshots, attempt.totalCount) }),
         h("div", { className: "history-meta", text: historyMetaText(attempt, "sent", { label: "Done", mark: "✓" }, null) })
       ]),
       historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt),
-      h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
+      snapshots.length > 1 || state.editingDoneId === attempt.attemptId ? h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
         const key = `${attempt.attemptId}:${entry.id}`;
         const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
+        if (!editing && entry === snapshots[0])
+          return null;
         return h("div", { className: "sent-detail done-detail" }, [
           editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
           editing
@@ -883,17 +854,9 @@ function doneNode() {
               on: { click: resendDone }
             })
             : null,
-          h("button", {
-            className: "btn small ghost done-edit",
-            attrs: {
-              type: "button",
-              "aria-label": editing ? "Cancel prompt edit" : `Edit prompt for ${entry.tag || "annotation"}`,
-              title: editing ? "Cancel editing" : "Edit prompt"
-            },
-            on: { click: () => editing ? cancelDoneEdit() : startDoneEdit(attempt, entry) }
-          }, [editing ? h("span", { text: "Cancel" }) : icon("pencil")])
+          entry !== snapshots[0] ? doneEditButton(attempt, entry, false) : null
         ]);
-      }))
+      })) : null
     ]);
     list.appendChild(row);
   }
@@ -967,23 +930,6 @@ function selectionNode() {
         h("dd", { text: value })
       ]))
     ];
-    if (info.selector)
-      detailsChildren.push(h("div", { className: "element-row" }, [
-        h("button", {
-          className: "btn small ghost",
-          text: "Grow",
-          attrs: { type: "button", title: "Grow selection to parent element", "aria-label": "Grow selection to parent element" },
-          disabled: state.pending,
-          on: { click: () => navigateSelection("grow") }
-        }),
-        h("button", {
-          className: "btn small ghost",
-          text: "Shrink",
-          attrs: { type: "button", title: "Shrink selection back", "aria-label": "Shrink selection back" },
-          disabled: state.pending,
-          on: { click: () => navigateSelection("shrink") }
-        })
-      ]));
     root.appendChild(h("details", {
       className: "selection-details",
       attrs: { open: app.querySelector(".selection-details")?.open === true }
@@ -1169,35 +1115,12 @@ function queueDismissNode(entry, index) {
   ]);
 }
 
-function queueRecropNode(entry) {
-  const tag = entry?.element?.tag;
-  if (!entry?.element?.selector || tag === "region" || tag === "viewport")
-    return null;
-  return h("div", { className: "queue-recrop" }, [
-    h("button", {
-      className: "btn small ghost",
-      text: "Grow",
-      attrs: { type: "button", title: "Grow target to its parent element", "aria-label": "Grow target to its parent element" },
-      disabled: state.pending,
-      on: { click: () => recropQueueElement(entry, "grow") }
-    }),
-    h("button", {
-      className: "btn small ghost",
-      text: "Shrink",
-      attrs: { type: "button", title: "Shrink target back", "aria-label": "Shrink target back" },
-      disabled: state.pending,
-      on: { click: () => recropQueueElement(entry, "shrink") }
-    })
-  ]);
-}
-
 function queueItemNode(entry, index) {
   return h("div", { className: "queue-item" }, [
     queueShotNode(entry, index),
     h("div", { className: "queue-content" }, [
       queueCommentNode(entry, index),
-      queueMetaNode(entry),
-      queueRecropNode(entry)
+      queueMetaNode(entry)
     ]),
     queueDismissNode(entry, index)
   ]);
@@ -1696,7 +1619,6 @@ function connectedNode() {
   if (history)
     root.appendChild(history);
   root.appendChild(doneNode());
-  root.appendChild(themeFooterNode());
   const sendBar = sendBarNode();
   if (sendBar)
     root.appendChild(sendBar);
@@ -1728,7 +1650,6 @@ function buildUI() {
     root.appendChild(connectedNode());
   else {
     root.appendChild(sessionsNode());
-    root.appendChild(themeFooterNode());
   }
   if (state.lightbox)
     root.appendChild(lightboxNode());
@@ -1845,23 +1766,6 @@ document.addEventListener("keydown", (event) => {
   cancelSelection();
 });
 
-const THEME_ORDER = ["light", "dark"];
-const THEME_LABEL = { light: "Light", dark: "Dark" };
-
-function applyTheme(theme) {
-  state.theme = THEME_ORDER.includes(theme) ? theme : "dark";
-  document.documentElement.dataset.theme = state.theme;
-}
-
-async function readTheme() {
-  try {
-    const stored = await chrome.storage?.local?.get?.("theme");
-    return stored?.theme || "dark";
-  } catch {
-    return "dark";
-  }
-}
-
 async function readSectionPrefs() {
   try {
     const stored = await chrome.storage?.local?.get?.("sectionsOpen");
@@ -1903,34 +1807,7 @@ function sectionToggleNode(section, open) {
   }, [icon("chevron")]);
 }
 
-function themeButtonNode() {
-  const next = THEME_ORDER[(THEME_ORDER.indexOf(state.theme) + 1) % THEME_ORDER.length];
-  return h("button", {
-    className: "icon-btn theme-btn",
-    attrs: {
-      type: "button",
-      title: `Theme: ${THEME_LABEL[state.theme]} — click for ${THEME_LABEL[next]}`,
-      "aria-label": `Theme: ${THEME_LABEL[state.theme]}. Change theme to ${THEME_LABEL[next]}`
-    },
-    on: { click: cycleTheme }
-  }, [icon(state.theme === "light" ? "sun" : state.theme === "dark" ? "moon" : "auto", 14)]);
-}
-
-function themeFooterNode() {
-  return h("div", { className: "theme-footer" }, [themeButtonNode()]);
-}
-
-function cycleTheme() {
-  const next = THEME_ORDER[(THEME_ORDER.indexOf(state.theme) + 1) % THEME_ORDER.length];
-  applyTheme(next);
-  try {
-    chrome.storage?.local?.set?.({ theme: next });
-  } catch {}
-  render();
-}
-
 (async () => {
-  applyTheme(await readTheme());
   await readSectionPrefs();
   await refreshState();
   fetchSessions();

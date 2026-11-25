@@ -89,13 +89,10 @@ Menus and controls:
   prompt field sends it with its original screenshot. The main **Send** button
   always acts on the queue. **Esc** or **Cancel** closes the edit.
 - While a pick target is locked, `Alt+↑` grows the selection to the parent
-  element and `Alt+↓` shrinks back down the visited chain. **Grow** and
-  **Shrink** buttons in Selection details do the same; queued element
-  annotations can be re-cropped from the queue row.
+  element and `Alt+↓` shrinks back down the visited chain.
 - Sending waits while the target chat is busy or has an unfinished batch.
   Notes stay queued so each batch can keep its own completion state.
-- Dark is the default. The theme button switches the panel and page controls
-  between light and dark.
+- The panel and page controls use dark mode.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
   at `chrome://extensions/shortcuts`.
 
