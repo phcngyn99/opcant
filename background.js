@@ -2038,6 +2038,9 @@ function createAnnotationQueueStore() {
       const list = queues.get(tabId);
       return list ? list.slice() : [];
     },
+    scopes() {
+      return Array.from(queues.entries());
+    },
     async withScreenshots(tabId, entries) {
       const list = Array.isArray(entries) ? entries : [];
       return Promise.all(list.map(async (entry) => {
@@ -2219,6 +2222,20 @@ function createAnnotationQueueStore() {
 
 var claimedTabs = createClaimsStore();
 var annotationQueues = createAnnotationQueueStore();
+async function sweepOrphanQueuedScreenshots() {
+  try {
+    const rows = await doneReplayStore.listQueued();
+    const referenced = new Set;
+    for (const [scope, list] of annotationQueues.scopes())
+      for (const entry of list)
+        if (entry?.hasScreenshot && entry.id)
+          referenced.add(JSON.stringify([scope, entry.id]));
+    for (const row of rows || []) {
+      if (row?.scope && row?.entryId && !referenced.has(JSON.stringify([row.scope, row.entryId])))
+        await doneReplayStore.deleteQueued(row.scope, row.entryId).catch(() => {});
+    }
+  } catch {}
+}
 function queueScopeForTab(tabId) {
   if (tabId === undefined || tabId === null)
     return null;
@@ -3203,6 +3220,7 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
 async function restoreClaimState() {
   await claimedTabs.restore();
   await annotationQueues.restore();
+  sweepOrphanQueuedScreenshots().catch(() => {});
   for (const [tabId, claim] of Array.from(claimedTabs.entries())) {
     try {
       const tab = await chrome.tabs.get(tabId);

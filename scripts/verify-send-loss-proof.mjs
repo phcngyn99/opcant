@@ -1036,4 +1036,25 @@ async function flush() {
   console.log("PASS 35: dead session send fails with clear copy and keeps the queue for purge");
 }
 
+{
+  const liveId = await annotationQueues.add("sess-live", seedEntryBody("kept"));
+  await doneReplayStore.saveQueued("sess-live", "orphan-id", "data:image/png;base64,ORPHAN");
+  await doneReplayStore.saveQueued("sess-gone", "gone-id", "data:image/png;base64,GONE");
+  assert.equal(typeof sandbox.sweepOrphanQueuedScreenshots, "function", "36: sweep is exported on the sandbox");
+  const liveKey = JSON.stringify(["sess-live", "queued", liveId]);
+  assert.ok(fakeIndexedDB.rows.has(liveKey), "36 setup: live entry's byte row exists");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-live", "queued", "orphan-id"])), "36 setup: orphan row exists");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-gone", "queued", "gone-id"])), "36 setup: dead scope's row exists");
+  await sandbox.sweepOrphanQueuedScreenshots();
+  await flush();
+  assert.ok(fakeIndexedDB.rows.has(liveKey), "36: live entry's byte row REMAINS");
+  assert.ok(!fakeIndexedDB.rows.has(JSON.stringify(["sess-live", "queued", "orphan-id"])), "36: orphan row (entryId in no queue) is GONE");
+  assert.ok(!fakeIndexedDB.rows.has(JSON.stringify(["sess-gone", "queued", "gone-id"])), "36: dead scope's row is GONE");
+  await sandbox.sweepOrphanQueuedScreenshots();
+  await flush();
+  assert.ok(fakeIndexedDB.rows.has(liveKey), "36: second pass is idempotent; live row still remains");
+  assert.equal(annotationQueues.list("sess-live").length, 1, "36: sweep does not touch queue metadata");
+  console.log("PASS 36: startup sweep removes orphaned queued rows and keeps referenced ones");
+}
+
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
