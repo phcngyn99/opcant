@@ -2038,6 +2038,17 @@ function createAnnotationQueueStore() {
       const list = queues.get(tabId);
       return list ? list.slice() : [];
     },
+    async withScreenshots(tabId, entries) {
+      const list = Array.isArray(entries) ? entries : [];
+      return Promise.all(list.map(async (entry) => {
+        if (!entry?.id || !entry.hasScreenshot || entry.screenshot?.dataUrl)
+          return entry;
+        const dataUrl = await doneReplayStore.loadQueued(tabId, entry.id).catch(() => null);
+        if (!dataUrl)
+          return entry;
+        return { ...entry, screenshot: { mime: entry.screenshotMime || "image/png", dataUrl } };
+      }));
+    },
     async add(tabId, entry) {
       if (tabId == null)
         return null;
@@ -2340,7 +2351,7 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
   const scope = claim.sessionId;
-  const entries = annotationQueues.list(scope);
+  const entries = await annotationQueues.withScreenshots(scope, annotationQueues.list(scope));
   if (!entries.length)
     return { ok: true, sent: 0 };
   const attemptId = nextSendAttemptId();
@@ -2698,8 +2709,10 @@ async function runMessageAction(message, tab, sender) {
   if (message.type === "queue_shots") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");
+    const scope = queueScopeForTab(tab?.id);
+    const entries = await annotationQueues.withScreenshots(scope, annotationQueues.list(scope));
     const shots = {};
-    for (const entry of annotationQueues.list(queueScopeForTab(tab?.id))) {
+    for (const entry of entries) {
       if (entry?.screenshot?.dataUrl && entry.id)
         shots[entry.id] = entry.screenshot.dataUrl;
     }

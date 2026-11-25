@@ -827,4 +827,55 @@ async function flush() {
   console.log("PASS 27: delete failure does not fail the removal; orphan row is tolerated");
 }
 
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  const id = await store.add("sess-hyd", seedEntryBody("hydrate me"));
+  const hydrated = await store.withScreenshots("sess-hyd", store.list("sess-hyd"));
+  assert.equal(hydrated.length, 1, "28 setup: one entry hydrated");
+  assert.equal(hydrated[0].screenshot?.mime, "image/png", "28: hydrated entry carries the mime");
+  assert.equal(hydrated[0].screenshot?.dataUrl, "data:image/png;base64,AAA", "28: hydrated entry carries the dataUrl");
+  assert.ok(!JSON.stringify(localData.opencodeChromeAnnotationQueues).includes("data:image/png;base64,AAA"), "28: stored metadata still carries no dataUrl");
+  const stored = store.list("sess-hyd").find((e) => e.id === id);
+  assert.equal(stored.screenshot, null, "28: hydration does not mutate stored metadata");
+  const noShotId = await store.add("sess-hyd", { ...seedEntryBody("no shot"), screenshot: undefined });
+  const mixed = await store.withScreenshots("sess-hyd", store.list("sess-hyd"));
+  const noShot = mixed.find((e) => e.id === noShotId);
+  assert.ok(!noShot.screenshot, "28: no-screenshot entry passes through unchanged");
+  await doneReplayStore.deleteQueued("sess-hyd", id);
+  const afterDelete = await store.withScreenshots("sess-hyd", store.list("sess-hyd"));
+  const missing = afterDelete.find((e) => e.id === id);
+  assert.ok(!missing.screenshot, "28: missing bytes hydrate to no screenshot");
+  console.log("PASS 28: withScreenshots hydrates queued bytes without touching stored metadata");
+}
+
+{
+  const tab = 126;
+  annotationBodies = [];
+  setClaim(tab, "sess-hydrated-send");
+  const entryId = await seedEntry(tab, "hydrate on send");
+  setAnnotationBehaviors(["ok"]);
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, true, "29: send reports success");
+  assert.equal(res.sent, 1, "29: entry delivered");
+  assert.equal(annotationBodies.length, 1, "29: one annotation posted");
+  assert.equal(annotationBodies[0].annotation.screenshot?.dataUrl, "data:image/png;base64,AAA", "29: POST body carries the hydrated screenshot bytes");
+  const attemptId = annotationQueues.listHistory(scopeOf(tab))[0].attemptId;
+  const archived = fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), attemptId, entryId]));
+  assert.equal(archived?.dataUrl, "data:image/png;base64,AAA", "29: bytes archived under the attempt key");
+  await flush();
+  assert.ok(!fakeIndexedDB.rows.has(JSON.stringify([scopeOf(tab), "queued", entryId])), "29: queued row purged after delivery");
+  console.log("PASS 29: send hydrates bytes, archives them, then purges the queued row");
+}
+
+{
+  const tab = 128;
+  setClaim(tab, "sess-shots");
+  const entryId = await seedEntry(tab, "shot for panel");
+  const res = await sandbox.runMessageAction({ type: "queue_shots" }, { id: tab }, {});
+  assert.equal(res.ok, true, "30: queue_shots ok");
+  assert.equal(res.shots[entryId], "data:image/png;base64,AAA", "30: queue_shots hydrates the dataUrl");
+  console.log("PASS 30: queue_shots serves hydrated bytes to the panel");
+}
+
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
