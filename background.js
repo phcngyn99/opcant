@@ -1266,7 +1266,10 @@ function annotationPickerScript() {
         finish({ cancelled: true });
         return;
       }
-      if (state.locked && event.target !== ui.textarea && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      if (state.locked && (event.key === "ArrowUp" || event.key === "ArrowDown")
+        && (event.altKey || event.target !== ui.textarea)
+        && !event.ctrlKey
+        && !event.metaKey) {
         event.preventDefault();
         event.stopPropagation();
         const next = event.key === "ArrowUp"
