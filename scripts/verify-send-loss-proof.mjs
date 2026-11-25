@@ -5,16 +5,23 @@ import vm from "node:vm";
 const ROOT = new URL("..", import.meta.url);
 const backgroundSrc = fs.readFileSync(new URL("../background.js", import.meta.url), "utf8");
 
-const storeData = {};
+const sessionData = {};
+const localData = {};
 const sessionArea = {
   async get(keys) {
-    if (typeof keys === "string") return { [keys]: storeData[keys] };
-    if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, storeData[k]]));
-    return { ...storeData };
+    if (typeof keys === "string") return { [keys]: sessionData[keys] };
+    if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, sessionData[k]]));
+    return { ...sessionData };
   },
-  async set(obj) {
-    Object.assign(storeData, obj);
+  async set(obj) { Object.assign(sessionData, obj); },
+};
+const localArea = {
+  async get(keys) {
+    if (typeof keys === "string") return { [keys]: localData[keys] };
+    if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, localData[k]]));
+    return { ...localData };
   },
+  async set(obj) { Object.assign(localData, obj); },
 };
 
 const fetchPlan = { annotation: [], activity: [], ensureTarget: [] };
@@ -79,7 +86,7 @@ const chromeStub = {
     onMessage: { addListener() {} },
     sendMessage: () => undefined,
   },
-  storage: { session: sessionArea },
+  storage: { session: sessionArea, local: localArea },
   tabs: {
     query: async () => [],
     get: async () => {
@@ -110,6 +117,15 @@ await new Promise((r) => setTimeout(r, 20));
 const { annotationQueues, claimedTabs, createAnnotationQueueStore } = sandbox;
 assert.equal(typeof sandbox.sendQueuedAnnotations, "function", "sendQueuedAnnotations is defined");
 
+function seedEntryBody(comment) {
+  return {
+    comment,
+    page: { url: "https://example.com/", title: "Example" },
+    element: { selector: "#x", tag: "div", role: null, text: "hi", className: "a b" },
+    viewport: null,
+    screenshot: { mime: "image/png", dataUrl: "data:image/png;base64,AAA" },
+  };
+}
 function seedEntry(tabId, comment, extra = {}) {
   return annotationQueues.add(scopeOf(tabId), {
     comment,
@@ -557,6 +573,19 @@ function historyJson(tabId) {
   assert.equal(annotationBodies.length, 0, "19: busy target receives no new annotation");
   assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "19: queued annotation remains available");
   console.log("PASS 19: active OpenCode work blocks ambiguous batch delivery");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  await store.add("sess-restart", seedEntryBody("restart-1"));
+  assert.ok(!Object.keys(sessionData).includes("opencodeChromeAnnotationQueues"), "queue metadata is not written to storage.session");
+  const fresh = createAnnotationQueueStore();
+  await fresh.restore();
+  const list = fresh.list("sess-restart");
+  assert.equal(list.length, 1, "queue survives a fresh restore");
+  assert.equal(list[0].comment, "restart-1");
+  console.log("PASS 20: annotation queue survives a fresh restore from storage.local");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

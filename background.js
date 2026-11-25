@@ -1567,7 +1567,7 @@ function createClaimsStore() {
   const claims = new Map;
   const storageKey = "opencodeChromeAnnotationClaims";
   function storage() {
-    return chrome.storage?.session || chrome.storage?.local;
+    return chrome.storage?.local || chrome.storage?.session;
   }
   async function save() {
     const area = storage();
@@ -1767,7 +1767,7 @@ function createAnnotationQueueStore() {
   const historyStorageKey = "opencodeChromeAnnotationSendHistory";
   const inFlightStorageKey = "opencodeChromeAnnotationInFlightSends";
   function storage() {
-    return chrome.storage?.session || chrome.storage?.local;
+    return chrome.storage?.local || chrome.storage?.session;
   }
   async function save() {
     const area = storage();
