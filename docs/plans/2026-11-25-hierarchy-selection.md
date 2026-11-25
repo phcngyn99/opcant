@@ -136,10 +136,13 @@ In the overlay picker (`annotationPickerScript`) the same two functions go insid
 ```
 
 - `onClick` locked branch calls `applySelection()` after setting `state.selected`.
-- `onKeyDown` gains, after the `Escape` branch and before/alongside the `Enter` branch:
+- `onKeyDown` gains, after the `Escape` branch and before/alongside the `Enter` branch. Amended binding: Alt+ArrowUp/Alt+ArrowDown work regardless of focus (including inside the comment textarea); plain arrows only when `event.target !== ui.textarea`; Ctrl/Meta combos ignored:
 
 ```js
-      if (state.locked && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      if (state.locked && (event.key === "ArrowUp" || event.key === "ArrowDown")
+        && (event.altKey || event.target !== ui.textarea)
+        && !event.ctrlKey
+        && !event.metaKey) {
         event.preventDefault();
         event.stopPropagation();
         const next = event.key === "ArrowUp"
