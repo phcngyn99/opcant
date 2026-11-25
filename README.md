@@ -6,7 +6,10 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.14.1**.
+Current extension version: **1.15.0**.
+
+Paste one PNG, JPEG, or WebP image (up to 2 MB) into a Pick note.
+It travels with the original screenshot. Restart OpenCode after updating the plugin.
 
 The chat picker marks active sessions as **Working** and lists them first.
 

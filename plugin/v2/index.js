@@ -336,8 +336,8 @@ export default {
       await refreshSession(sessionID)
       const text = annotationPrompt(annotation)
       const files = []
-      if (annotation.screenshot?.dataUrl) {
-        const { mime, bytes } = imageData(annotation.screenshot.dataUrl)
+      for (const dataUrl of [annotation.screenshot?.dataUrl, annotation.attachment].filter(Boolean)) {
+        const { mime, bytes } = imageData(dataUrl)
         const filename = `${Date.now()}-${randomUUID().slice(0, 8)}-${filenamePart(annotation.page?.title || annotation.element?.tag)}.${IMAGE_TYPES[mime]}`
         const filePath = join(annotationDir, filename)
         await writeFile(filePath, bytes, { mode: 0o600 })

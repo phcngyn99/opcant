@@ -298,6 +298,8 @@
         border-radius: var(--radius-element);
         background: var(--color-background-muted);
       }
+      .pasted-image { display: flex; align-items: center; gap: var(--spacing-2); margin-block-start: var(--spacing-2); }
+      .pasted-image img { max-width: 8rem; max-height: 5rem; object-fit: contain; border-radius: var(--radius-inner); }
       .note-field { position: relative; }
       .page-mention-status { color: var(--color-text-secondary); font-size: var(--font-size-sm); margin-block-start: var(--spacing-1); }
       .mention-layer {
@@ -541,6 +543,10 @@
           <div class="mention-layer" aria-hidden="true"><div class="mention-mirror"></div></div>
         </div>
         <div class="page-mention-status" role="status" hidden>Click an element on the page</div>
+        <div class="pasted-image" hidden>
+          <img alt="Pasted image">
+          <button type="button" title="Remove pasted image" aria-label="Remove pasted image">×</button>
+        </div>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <div class="add-split is-disabled" data-mode="main">
@@ -603,6 +609,20 @@
   const mentionDetail = ui.querySelector(".mention-detail");
   let inspectedElement = null;
   const comment = ui.querySelector("textarea");
+  const pastedImage = ui.querySelector(".pasted-image");
+  const pastedPreview = pastedImage.querySelector("img");
+  let attachment = null;
+  let pendingImage = null;
+  function setAttachment(dataUrl) {
+    attachment = dataUrl;
+    pastedImage.hidden = !dataUrl;
+    if (dataUrl)
+      pastedPreview.src = dataUrl;
+    else
+      pastedPreview.removeAttribute("src");
+    syncAddControls();
+    placeComposer();
+  }
   const mentionMirror = ui.querySelector(".mention-mirror");
   const pageMentionStatus = ui.querySelector(".page-mention-status");
   const mentionReferences = new Map();
@@ -665,9 +685,9 @@
     closeModeMenu();
   }
   function syncAddControls() {
-    const hasNote = !!comment.value.trim();
+    const hasNote = Boolean(comment.value.trim() || attachment);
     const canMode = !!lockedRect && !saving;
-    const canAdd = canMode && hasNote;
+    const canAdd = canMode && hasNote && !pendingImage;
     add.disabled = !canAdd;
     const parent = pickedElement?.parentElement;
     parentButton.disabled = !canMode || !parent || parent === pickedElement.ownerDocument.documentElement;
@@ -1306,6 +1326,8 @@
     setTreeOpen(false);
     pick = null;
     comment.value = "";
+    pendingImage = null;
+    setAttachment(null);
     mentionReferences.clear();
     renderMentionPills();
     showError("");
@@ -1337,7 +1359,7 @@
   }
   async function save(event) {
     event.preventDefault();
-    if (saving || pointer?.moving || !pick || !comment.value.trim())
+    if (saving || pendingImage || pointer?.moving || !pick || (!comment.value.trim() && !attachment))
       return;
     saving = true;
     mention = null;
@@ -1356,6 +1378,7 @@
       const response = await runtimeSend({
         type: "panel_submit_annotation",
         comment: serializeNote(),
+        attachment,
         targetMode: currentTargetMode()
       });
       if (!response?.ok)
@@ -1603,6 +1626,42 @@
   comment.addEventListener("scroll", () => {
     showMentionHover(null);
     renderMentionPills();
+  });
+  pastedPreview.addEventListener("load", placeComposer);
+  pastedImage.querySelector("button").addEventListener("click", () => {
+    if (saving)
+      return;
+    pendingImage = null;
+    setAttachment(null);
+    comment.focus({ preventScroll: true });
+  });
+  comment.addEventListener("paste", (event) => {
+    const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/"));
+    if (!file || saving)
+      return;
+    event.preventDefault();
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      showError("Paste a PNG, JPEG, or WebP image up to 2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    pendingImage = reader;
+    syncAddControls();
+    const finish = (dataUrl) => {
+      if (pendingImage !== reader)
+        return;
+      pendingImage = null;
+      if (dataUrl) {
+        setAttachment(dataUrl);
+        showError("");
+      } else {
+        syncAddControls();
+        showError("Could not read the pasted image.");
+      }
+    };
+    reader.addEventListener("load", () => finish(reader.result));
+    reader.addEventListener("error", () => finish(null));
+    reader.readAsDataURL(file);
   });
   comment.addEventListener("input", () => {
     showMentionHover(null);

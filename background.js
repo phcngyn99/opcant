@@ -59,6 +59,8 @@ function normalizeTargetMode(value) {
 function isAreaTag(tag) {
   return tag === "region" || tag === "viewport";
 }
+const attachmentKey = (id) => `${id}:attachment`;
+
 function toQueueSummary(entry) {
   const element = entry?.element || null;
   return {
@@ -66,6 +68,7 @@ function toQueueSummary(entry) {
     comment: entry?.comment,
     targetMode: normalizeTargetMode(entry?.targetMode),
     waitingToSend: entry?.waitingToSend === true,
+    hasAttachment: entry?.hasAttachment === true,
     tag: element?.tag,
     selector: element?.selector,
     page: entry?.page ? { url: entry.page.url || "", title: entry.page.title || "" } : null,
@@ -1475,6 +1478,9 @@ async function submitPanelAnnotation(tabId, message) {
   if (!scope || scope !== session.scope)
     throw new Error("The connected chat changed. Start annotation again.");
   const comment = typeof message.comment === "string" ? message.comment.trim() : "";
+  const attachment = message.attachment ?? null;
+  if (attachment !== null && (typeof attachment !== "string" || attachment.length > Math.ceil(2 * 1024 * 1024 / 3) * 4 + 32 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(attachment)))
+    throw new Error("Paste a PNG, JPEG, or WebP image up to 2 MB.");
   session.saving = true;
   try {
     await session.capture;
@@ -1485,6 +1491,7 @@ async function submitPanelAnnotation(tabId, message) {
     try {
       await annotationQueues.add(scope, {
         comment,
+        attachment,
         targetMode: normalizeTargetMode(message.targetMode),
         page: session.page,
         element: session.element,
@@ -1922,6 +1929,7 @@ function createAnnotationQueueStore() {
       comment,
       targetMode: normalizeTargetMode(entry.targetMode),
       waitingToSend: entry.waitingToSend === true,
+      hasAttachment: entry.hasAttachment === true || typeof entry.attachment === "string",
       element: entry.element || null,
       elementStack: Array.isArray(entry.elementStack)
         ? entry.elementStack.filter((item) => item && typeof item === "object")
@@ -1967,6 +1975,7 @@ function createAnnotationQueueStore() {
         } : null
       } : null,
       viewport: raw.viewport && typeof raw.viewport === "object" ? raw.viewport : null,
+      hasAttachment: raw.hasAttachment === true,
       hasScreenshot: raw.hasScreenshot === true,
       createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : null
     };
@@ -2059,9 +2068,14 @@ function createAnnotationQueueStore() {
     await Promise.all((attemptIds || []).map((attemptId) => doneReplayStore.deleteAttempt(scope, attemptId).catch(() => {})));
   }
   function purgeQueuedBytes(tabId, list) {
-    const ids = (list || []).filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
-    for (const id of ids)
-      doneReplayStore.deleteQueued(tabId, id).catch(() => {});
+    for (const entry of list || []) {
+      if (!entry?.id)
+        continue;
+      if (entry.hasScreenshot)
+        doneReplayStore.deleteQueued(tabId, entry.id).catch(() => {});
+      if (entry.hasAttachment)
+        doneReplayStore.deleteQueued(tabId, attachmentKey(entry.id)).catch(() => {});
+    }
   }
   return {
     async restore() {
@@ -2144,12 +2158,13 @@ function createAnnotationQueueStore() {
     async withScreenshots(tabId, entries) {
       const list = Array.isArray(entries) ? entries : [];
       return Promise.all(list.map(async (entry) => {
-        if (!entry?.id || !entry.hasScreenshot || entry.screenshot?.dataUrl)
+        if (!entry?.id)
           return entry;
-        const dataUrl = await doneReplayStore.loadQueued(tabId, entry.id).catch(() => null);
-        if (!dataUrl)
-          return entry;
-        return { ...entry, screenshot: { mime: entry.screenshotMime || "image/png", dataUrl } };
+        const [dataUrl, attachment] = await Promise.all([
+          entry.hasScreenshot && !entry.screenshot?.dataUrl ? doneReplayStore.loadQueued(tabId, entry.id).catch(() => null) : null,
+          entry.hasAttachment ? doneReplayStore.loadQueued(tabId, attachmentKey(entry.id)).catch(() => null) : null
+        ]);
+        return { ...entry, attachment, screenshot: dataUrl ? { mime: entry.screenshotMime || "image/png", dataUrl } : entry.screenshot };
       }));
     },
     async add(tabId, entry) {
@@ -2161,8 +2176,15 @@ function createAnnotationQueueStore() {
       const dataUrl = entry?.screenshot && typeof entry.screenshot.dataUrl === "string"
         ? entry.screenshot.dataUrl
         : null;
-      if (dataUrl)
-        await doneReplayStore.saveQueued(tabId, normalized.id, dataUrl);
+      try {
+        if (dataUrl)
+          await doneReplayStore.saveQueued(tabId, normalized.id, dataUrl);
+        if (normalized.hasAttachment)
+          await doneReplayStore.saveQueued(tabId, attachmentKey(normalized.id), entry.attachment);
+      } catch (error) {
+        purgeQueuedBytes(tabId, [normalized]);
+        throw error;
+      }
       const list = queues.get(tabId) || [];
       list.push(normalized);
       queues.set(tabId, list);
@@ -2174,7 +2196,7 @@ function createAnnotationQueueStore() {
           queues.set(tabId, others);
         else
           queues.delete(tabId);
-        await doneReplayStore.deleteQueued(tabId, normalized.id).catch(() => {});
+        purgeQueuedBytes(tabId, [normalized]);
         throw error;
       }
       return normalized.id;
@@ -2246,8 +2268,7 @@ function createAnnotationQueueStore() {
       else
         queues.delete(tabId);
       await save();
-      if (removed?.hasScreenshot)
-        doneReplayStore.deleteQueued(tabId, removed.id).catch(() => {});
+      purgeQueuedBytes(tabId, [removed]);
       return true;
     },
     async clear(tabId) {
@@ -2365,13 +2386,16 @@ async function sweepOrphanQueuedScreenshots() {
     const rows = await doneReplayStore.listQueued();
     const referenced = new Set;
     for (const [scope, list] of annotationQueues.scopes())
-      for (const entry of list)
+      for (const entry of list) {
         if (entry?.hasScreenshot && entry.id)
           referenced.add(JSON.stringify([scope, entry.id]));
+        if (entry?.hasAttachment && entry.id)
+          referenced.add(JSON.stringify([scope, attachmentKey(entry.id)]));
+      }
     for (const row of rows || []) {
       if (!row?.scope || !row?.entryId || referenced.has(JSON.stringify([row.scope, row.entryId])))
         continue;
-      if (annotationQueues.list(row.scope).some((entry) => entry?.id === row.entryId && entry.hasScreenshot))
+      if (annotationQueues.list(row.scope).some((entry) => (entry?.id === row.entryId && entry.hasScreenshot) || (entry?.hasAttachment && attachmentKey(entry.id) === row.entryId)))
         continue;
       await doneReplayStore.deleteQueued(row.scope, row.entryId).catch(() => {});
     }
@@ -2568,7 +2592,8 @@ async function deliverQueueEntries(tab, claim, scope, sessionId, entries) {
           page: entry.page,
           element: entry.element,
           viewport: entry.viewport,
-          screenshot: entry.screenshot
+          screenshot: entry.screenshot,
+          attachment: entry.attachment
         }
       });
       rememberTrackedSession(tab.id, sessionId);
@@ -2613,8 +2638,9 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
   const hydrated = await annotationQueues.withScreenshots(scope, queued);
   if (!hydrated.length)
     return { ok: true, sent: 0 };
-  let entries = hydrated.filter((entry) => !entry?.hasScreenshot || entry?.screenshot?.dataUrl);
-  const missingShots = hydrated.length - entries.length;
+  let entries = hydrated.filter((entry) => (!entry?.hasScreenshot || entry?.screenshot?.dataUrl) && (!entry?.hasAttachment || entry.attachment));
+  const missingShots = hydrated.filter((entry) => entry.hasScreenshot && !entry.screenshot?.dataUrl).length;
+  const missingAttachments = hydrated.filter((entry) => entry.hasAttachment && !entry.attachment).length;
   const attemptId = nextSendAttemptId();
   const timestamp = Date.now();
   await annotationQueues.setInFlight(scope, {
@@ -2627,6 +2653,8 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
   const errors = [];
   const waitingIds = new Set;
   const attemptedIds = new Set;
+  if (missingAttachments)
+    errors.push("A pasted image is unavailable for a queued annotation");
   if (missingShots > 0)
     errors.push(`Screenshot is unavailable for ${missingShots} queued annotation${missingShots === 1 ? "" : "s"}`);
   try {
@@ -2689,6 +2717,8 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
       for (const entry of group) {
         if (entry?.screenshot?.dataUrl && entry.id)
           await doneReplayStore.save(scope, attemptId, entry.id, entry.screenshot.dataUrl).catch(() => {});
+        if (entry.attachment)
+          await doneReplayStore.save(scope, attemptId, attachmentKey(entry.id), entry.attachment).catch(() => {});
       }
       const result = await deliverQueueEntries(tab, claim, scope, sessionId, group);
       sent += result.sent;
@@ -2842,16 +2872,22 @@ async function resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment) {
     mime: dataUrl.match(/^data:([^;,]+)/)?.[1] || "image/png",
     dataUrl
   };
+  const attachment = snapshot.hasAttachment ? await doneReplayStore.load(scope, attemptId, attachmentKey(entryId)) : null;
+  if (snapshot.hasAttachment && !attachment)
+    throw new Error("The pasted image is unavailable.");
   const prompt = typeof comment === "string" ? comment : snapshot.comment;
   const annotation = {
     comment: prompt,
     page: snapshot.page,
     element: snapshot.element,
     viewport: snapshot.viewport,
+    attachment,
     screenshot
   };
   try {
     await doneReplayStore.save(scope, nextAttemptId, entryId, dataUrl);
+    if (attachment)
+      await doneReplayStore.save(scope, nextAttemptId, attachmentKey(entryId), attachment);
     await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId, claim));
     await postJson(claim.baseUrl, "/annotation", {
       ...claimRequestBody(tab.id, claim.sessionId, claim),
