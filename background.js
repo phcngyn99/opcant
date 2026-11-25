@@ -2351,9 +2351,11 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
   const scope = claim.sessionId;
-  const entries = await annotationQueues.withScreenshots(scope, annotationQueues.list(scope));
-  if (!entries.length)
+  const hydrated = await annotationQueues.withScreenshots(scope, annotationQueues.list(scope));
+  if (!hydrated.length)
     return { ok: true, sent: 0 };
+  const entries = hydrated.filter((entry) => !entry?.hasScreenshot || entry?.screenshot?.dataUrl);
+  const missingShots = hydrated.length - entries.length;
   const attemptId = nextSendAttemptId();
   const timestamp = Date.now();
   try {
@@ -2372,6 +2374,8 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true } = {}) {
   });
   let sent = 0;
   const errors = [];
+  if (missingShots > 0)
+    errors.push(`Screenshot is unavailable for ${missingShots} queued annotation${missingShots === 1 ? "" : "s"}`);
   try {
     try {
       await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId, claim));

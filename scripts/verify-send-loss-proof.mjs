@@ -878,4 +878,36 @@ async function flush() {
   console.log("PASS 30: queue_shots serves hydrated bytes to the panel");
 }
 
+{
+  const tab = 130;
+  annotationBodies = [];
+  setClaim(tab, "sess-missing-bytes");
+  const intactId = await seedEntry(tab, "intact entry");
+  const missingId = await seedEntry(tab, "missing bytes entry");
+  await doneReplayStore.deleteQueued(scopeOf(tab), missingId);
+  setAnnotationBehaviors(["ok"]);
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "31: send reports failure when bytes are missing");
+  assert.equal(annotationBodies.length, 1, "31: only one annotation is posted");
+  assert.equal(annotationBodies[0].annotation.comment, "intact entry", "31: delivered entry is the intact one");
+  assert.equal(annotationBodies[0].annotation.screenshot?.dataUrl, "data:image/png;base64,AAA", "31: delivered entry carries its own bytes");
+  const remaining = annotationQueues.list(scopeOf(tab));
+  assert.equal(
+    JSON.stringify(remaining.map((e) => e.id)),
+    JSON.stringify([missingId]),
+    "31: byte-less entry stays queued"
+  );
+  const hist = annotationQueues.listHistory(scopeOf(tab));
+  assert.equal(hist.length, 1, "31: one attempt record");
+  assert.equal(hist[0].status, "partial", "31: partial status with one delivered");
+  assert.equal(hist[0].sentCount, 1, "31: sentCount covers the attempted entry");
+  assert.equal(hist[0].totalCount, 1, "31: totalCount covers the attempted entry");
+  assert.match(hist[0].error, /Screenshot is unavailable/, "31: error names the missing screenshot");
+  assert.ok(!hist[0].entryIds.includes(missingId), "31: record entryIds exclude the byte-less entry");
+  assert.ok(!fakeIndexedDB.rows.has(JSON.stringify([scopeOf(tab), hist[0].attemptId, missingId])), "31: byte-less entry is not archived under the attempt");
+  await flush();
+  assert.ok(!fakeIndexedDB.rows.has(JSON.stringify([scopeOf(tab), "queued", intactId])), "31: intact entry's queued row purged after delivery");
+  console.log("PASS 31: missing screenshot bytes fail the entry instead of delivering silently");
+}
+
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
