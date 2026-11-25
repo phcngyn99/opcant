@@ -2199,6 +2199,19 @@ function createAnnotationQueueStore() {
       await save();
       return true;
     },
+    async purge(tabId) {
+      const attemptIds = (sendHistory.get(tabId) || []).map((record) => record.attemptId);
+      const queuedIds = (queues.get(tabId) || []).filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
+      queues.delete(tabId);
+      sendHistory.delete(tabId);
+      inFlightSends.delete(tabId);
+      await save();
+      await Promise.all([
+        deleteReplayAttempts(tabId, attemptIds),
+        Promise.all(queuedIds.map((id) => doneReplayStore.deleteQueued(tabId, id).catch(() => {}))),
+        doneReplayStore.deleteScope(tabId).catch(() => {}),
+      ]);
+    },
     delete(tabId) {
       queues.delete(tabId);
       save().catch(() => {});
@@ -2646,6 +2659,8 @@ async function fetchSessionActivity(claim, sessionId) {
   const url = `${claim.baseUrl}/activity?sessionId=${encodeURIComponent(sessionId)}`;
   try {
     const response = await fetchJson(url, { timeoutMs: 800, throwOnHttp: false });
+    if (response?.status === 404)
+      return { missing: true };
     const payload = response?.payload;
     if (!payload)
       return null;
@@ -2659,6 +2674,14 @@ async function fetchSessionActivity(claim, sessionId) {
   } catch {
     return null;
   }
+}
+async function purgeDisconnectedScope(tabId, claim) {
+  const scope = claim?.sessionId;
+  if (!scope)
+    return false;
+  await annotationQueues.purge(scope).catch(() => {});
+  claimedTabs.delete(tabId);
+  return true;
 }
 async function reconcileSentHistory(scope, claim) {
   if (!scope || !claim?.baseUrl)
@@ -2677,7 +2700,7 @@ async function reconcileSentHistory(scope, claim) {
   if (!targetSessionIds.size)
     return history;
   const entries = await Promise.all([...targetSessionIds].map(async (sessionId) => [sessionId, await fetchSessionActivity(claim, sessionId)]));
-  const activities = Object.fromEntries(entries.filter(([, activity]) => activity));
+  const activities = Object.fromEntries(entries.filter(([, activity]) => activity && !activity.missing));
   return annotationQueues.reconcileHistory(scope, activities);
 }
 
@@ -2764,7 +2787,13 @@ async function runMessageAction(message, tab, sender) {
   }
   if (message.type === "panel_get_state") {
     const tabId = tab?.id;
-    const claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
+    let claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
+    if (claim) {
+      const self = await fetchSessionActivity(claim, claim.sessionId);
+      if (self?.missing)
+        await purgeDisconnectedScope(tabId, claim);
+    }
+    claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
     const scope = queueScopeForTab(tabId);
     const activity = await fetchClaimActivity(claim, tabId);
     if (scope)

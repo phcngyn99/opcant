@@ -479,6 +479,13 @@ function historyJson(tabId) {
       activity: { sessionId: "sess-109", state: "working", since: "2026-11-20T06:00:00.000Z", detail: null },
     },
   });
+  fetchPlan.activity.push({
+    status: 200,
+    payload: {
+      sessionId: "sess-109",
+      activity: { sessionId: "sess-109", state: "working", since: "2026-11-20T06:00:00.000Z", detail: null },
+    },
+  });
   const state = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab }, {});
   assert.equal(state.activity?.state, "working", "9: panel state carries the agent activity state");
   assert.equal(state.activity?.since, "2026-11-20T06:00:00.000Z", "9: activity since passes through");
@@ -908,6 +915,100 @@ async function flush() {
   await flush();
   assert.ok(!fakeIndexedDB.rows.has(JSON.stringify([scopeOf(tab), "queued", intactId])), "31: intact entry's queued row purged after delivery");
   console.log("PASS 31: missing screenshot bytes fail the entry instead of delivering silently");
+}
+
+{
+  const tab = 132;
+  annotationBodies = [];
+  setClaim(tab, "sess-zero-bytes");
+  const id1 = await seedEntry(tab, "no bytes one");
+  const id2 = await seedEntry(tab, "no bytes two");
+  await doneReplayStore.deleteQueued(scopeOf(tab), id1);
+  await doneReplayStore.deleteQueued(scopeOf(tab), id2);
+  setAnnotationBehaviors(["ok"]);
+  const res = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(res.ok, false, "32: send reports failure when every entry lacks bytes");
+  assert.equal(annotationBodies.length, 0, "32: nothing is delivered");
+  const hist = annotationQueues.listHistory(scopeOf(tab));
+  assert.equal(hist.length, 1, "32: one attempt record");
+  assert.equal(hist[0].status, "failed", "32: status is failed with zero intact entries");
+  assert.equal(hist[0].sentCount, 0, "32: sentCount is zero");
+  assert.match(hist[0].error, /Screenshot is unavailable/, "32: error names the missing screenshots");
+  const remaining = annotationQueues.list(scopeOf(tab));
+  assert.equal(
+    JSON.stringify(remaining.map((e) => e.id)),
+    JSON.stringify([id1, id2]),
+    "32: all entries remain queued for retry"
+  );
+  console.log("PASS 32: send with zero intact entries records a failed attempt and keeps the queue");
+}
+
+{
+  const tab = 134;
+  setClaim(tab, "sess-dead");
+  const entryId = await seedEntry(tab, "doomed entry");
+  await annotationQueues.setInFlight("sess-dead", {
+    attemptId: "attempt-dead",
+    timestamp: Date.now(),
+    entryIds: [entryId],
+    totalCount: 1,
+  });
+  await annotationQueues.recordAttempt("sess-dead", {
+    attemptId: "a-dead",
+    timestamp: Date.now(),
+    status: "failed",
+    sentCount: 0,
+    totalCount: 1,
+    error: "boom",
+    entryIds: ["x"],
+  });
+  await doneReplayStore.save("sess-dead", "attempt-dead", "e-dead", "data:image/png;base64,DDD");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-dead", "queued", entryId])), "33 setup: queued byte row exists");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-dead", "attempt-dead", "e-dead"])), "33 setup: attempt byte row exists");
+  fetchPlan.activity = [{
+    status: 404,
+    payload: { ok: false, error: "Session is closed or not available in this OpenCode instance" },
+  }];
+  const state = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab }, {});
+  assert.equal(state.ok, true, "33: panel_get_state survives the purge");
+  assert.equal(claimedTabs.get(tab), undefined, "33: claim is purged");
+  assert.equal(annotationQueues.list("sess-dead").length, 0, "33: queue is purged");
+  assert.equal(annotationQueues.listHistory("sess-dead").length, 0, "33: history is purged");
+  assert.equal(annotationQueues.getInFlight("sess-dead"), null, "33: in-flight is purged");
+  for (const rowKey of fakeIndexedDB.rows.keys()) {
+    const parsed = JSON.parse(rowKey);
+    assert.ok(parsed[0] !== "sess-dead", "33: no IndexedDB rows remain for the dead scope");
+  }
+  assert.equal(state.claim, null, "33: state reports no claim");
+  assert.equal(state.activity, null, "33: state reports no activity");
+  assert.equal(state.queue.length, 0, "33: state reports an empty queue");
+  assert.equal(state.inFlight, null, "33: state reports no in-flight send");
+  console.log("PASS 33: 404 from /activity purges claim, queue, history, in-flight, and byte rows");
+}
+
+{
+  const tab = 136;
+  setClaim(tab, "sess-alive");
+  const entryId = await seedEntry(tab, "kept entry");
+  await annotationQueues.recordAttempt("sess-alive", {
+    attemptId: "a-alive",
+    timestamp: Date.now(),
+    status: "failed",
+    sentCount: 0,
+    totalCount: 1,
+    error: "boom",
+    entryIds: ["x"],
+  });
+  await doneReplayStore.save("sess-alive", "attempt-alive", "e-alive", "data:image/png;base64,EEE");
+  fetchPlan.activity = [new Error("connection refused")];
+  const state = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab }, {});
+  assert.equal(state.ok, true, "34: panel_get_state survives an unreachable plugin");
+  assert.equal(claimedTabs.get(tab)?.sessionId, "sess-alive", "34: claim survives");
+  assert.equal(annotationQueues.list("sess-alive").length, 1, "34: queue survives");
+  assert.equal(annotationQueues.listHistory("sess-alive").length, 1, "34: history survives");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-alive", "queued", entryId])), "34: queued byte row survives");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-alive", "attempt-alive", "e-alive"])), "34: attempt byte row survives");
+  console.log("PASS 34: unreachable plugin keeps claim, queue, history, and byte rows");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
