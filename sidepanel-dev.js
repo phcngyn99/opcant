@@ -140,7 +140,7 @@
             ariaLabel: "Start free trial",
             bounds: { x: 640, y: 420, width: 180, height: 44 }
           },
-          previewUrl: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iNDQiPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iNDQiIHJ4PSIxMCIgZmlsbD0iIzI2MjYyNiIvPjx0ZXh0IHg9IjkwIiB5PSIyOCIgZm9udC1mYW1pbHk9Ii1hcHBsZS1zeXN0ZW0sU2Vnb2UgVUksc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZmlsbD0iI2ZhZmFmYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+U3RhcnQgZnJlZSB0cmlhbDwvdGV4dD48L3N2Zz4="
+          previewUrl: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNDAiIGhlaWdodD0iMTUwIj48cmVjdCB3aWR0aD0iMjQwIiBoZWlnaHQ9IjE1MCIgcng9IjEwIiBmaWxsPSIjMjYyNjI2Ii8+PHJlY3QgeD0iMTYiIHk9IjE4IiB3aWR0aD0iMTIwIiBoZWlnaHQ9IjEwIiByeD0iNSIgZmlsbD0iI2ZhZmFmYSIvPjxyZWN0IHg9IjE2IiB5PSI0MCIgd2lkdGg9IjIwOCIgaGVpZ2h0PSI4IiByeD0iNCIgZmlsbD0iIzRhNGE0YSIvPjxyZWN0IHg9IjE2IiB5PSI1NiIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI4IiByeD0iNCIgZmlsbD0iIzRhNGE0YSIvPjxyZWN0IHg9IjE2IiB5PSI4NCIgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMiIgcng9IjYiIGZpbGw9IiMzYTVmOGEiLz48cmVjdCB4PSIxNiIgeT0iMTEyIiB3aWR0aD0iMjA4IiBoZWlnaHQ9IjgiIHJ4PSI0IiBmaWxsPSIjNGE0YTRhIi8+PC9zdmc+"
         };
       }
       return { ok: Boolean(session) };

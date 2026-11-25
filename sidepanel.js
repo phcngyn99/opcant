@@ -921,7 +921,7 @@ function selectionNode() {
       className: "selection-details",
       attrs: { open: app.querySelector(".selection-details")?.open === true }
     }, [
-      h("summary", { text: "Pick details" }),
+      h("summary", { text: "Selection details" }),
       h("dl", {}, details.flatMap(([name, value]) => [
         h("dt", { text: name }),
         h("dd", { text: value })
