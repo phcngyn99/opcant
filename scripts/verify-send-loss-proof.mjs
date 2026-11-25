@@ -92,13 +92,31 @@ const chromeStub = {
     get: async () => {
       throw new Error("no such tab");
     },
+    captureVisibleTab: async () => "data:image/png;base64,SHOT",
     onRemoved: { addListener() {} },
     onUpdated: { addListener() {} },
     onActivated: { addListener() {} },
   },
-  scripting: { executeScript: async () => [] },
+  scripting: {
+    executeScript: async (options) => {
+      if (options?.files)
+        return [];
+      const next = scriptBehaviors.length ? scriptBehaviors.shift() : null;
+      if (!next)
+        return [];
+      if (next.crop)
+        return [{ result: next.crop }];
+      if (next.describe)
+        return [{ result: next.describe }];
+      return [];
+    },
+  },
   action: { onClicked: { addListener() {} } },
 };
+let scriptBehaviors = [];
+function setScriptBehaviors(list) {
+  scriptBehaviors = Array.isArray(list) ? list.slice() : [];
+}
 
 function createFakeIndexedDB() {
   const rows = new Map();
@@ -1063,6 +1081,177 @@ async function flush() {
   assert.ok(fakeIndexedDB.rows.has(liveKey), "36: second pass is idempotent; live row still remains");
   assert.equal(annotationQueues.list("sess-live").length, 1, "36: sweep does not touch queue metadata");
   console.log("PASS 36: startup sweep removes orphaned queued rows and keeps referenced ones");
+}
+
+{
+  const tab = 140;
+  setClaim(tab, "sess-recrop-grow");
+  const oldElement = {
+    selector: "#x", domPath: "html > body > div > span", tag: "span", role: "",
+    text: "hi", ariaLabel: null, id: null, className: "a b",
+    rect: { x: 1, y: 2, width: 3, height: 4 }
+  };
+  const parentElement = {
+    selector: "#card", domPath: "html > body > div", tag: "div", role: "",
+    text: "card", ariaLabel: null, id: "card", className: "",
+    rect: { x: 0, y: 0, width: 30, height: 40 }
+  };
+  const entryId = await seedEntry(tab, "grow me", { element: oldElement, elementStack: [] });
+  setScriptBehaviors([
+    { describe: { found: true, element: parentElement } },
+    { crop: "data:image/png;base64,CROP" },
+  ]);
+  const res = await sandbox.runMessageAction(
+    { type: "update_queue_element", id: entryId, direction: "grow" },
+    { id: tab, url: "https://example.com/page", windowId: 7 },
+    {}
+  );
+  assert.equal(res.ok, true, "37: grow reports ok");
+  assert.equal(res.moved, true, "37: grow reports moved");
+  assert.deepEqual(res.element, parentElement, "37: response carries the new element");
+  assert.equal(res.previewUrl, "data:image/png;base64,CROP", "37: response carries the cropped preview");
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.deepEqual(entry.element, parentElement, "37: entry element replaced from the page payload");
+  assert.equal(entry.elementStack.length, 1, "37: stack gained one entry");
+  assert.deepEqual(entry.elementStack[0], oldElement, "37: stack holds the previous element");
+  const row = fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId]));
+  assert.equal(row.dataUrl, "data:image/png;base64,CROP", "37: bytes overwritten at the SAME queued key");
+  assert.equal(entry.comment, "grow me", "37: comment untouched");
+  assert.equal(entry.hasScreenshot, true, "37: screenshot flag kept");
+  assert.equal(historyJson(tab), "[]", "37: history untouched");
+  console.log("PASS 37: grow re-locates, re-crops, and replaces element + bytes bytes-first");
+}
+
+{
+  const tab = 142;
+  setClaim(tab, "sess-recrop-shrink");
+  const restoredElement = {
+    selector: "#x", domPath: "html > body > div > span", tag: "span", role: "",
+    text: "hi", ariaLabel: null, id: null, className: "a b",
+    rect: { x: 1, y: 2, width: 3, height: 4 }
+  };
+  const grownElement = {
+    selector: "#card", domPath: "html > body > div", tag: "div", role: "",
+    text: "card", ariaLabel: null, id: "card", className: "",
+    rect: { x: 0, y: 0, width: 30, height: 40 }
+  };
+  const entryId = await seedEntry(tab, "shrink me", {
+    element: grownElement,
+    elementStack: [restoredElement],
+  });
+  setScriptBehaviors([{ crop: "data:image/png;base64,SHRUNK" }]);
+  const res = await sandbox.runMessageAction(
+    { type: "update_queue_element", id: entryId, direction: "shrink" },
+    { id: tab, url: "https://example.com/page", windowId: 7 },
+    {}
+  );
+  assert.equal(res.ok, true, "38: shrink reports ok");
+  assert.equal(res.moved, true, "38: shrink reports moved");
+  assert.deepEqual(res.element, restoredElement, "38: response carries the restored element");
+  assert.equal(res.previewUrl, "data:image/png;base64,SHRUNK", "38: response carries the re-cropped preview");
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.deepEqual(entry.element, restoredElement, "38: element restored from the stack");
+  assert.deepEqual(entry.elementStack, [], "38: stack emptied by the pop");
+  const row = fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId]));
+  assert.equal(row.dataUrl, "data:image/png;base64,SHRUNK", "38: bytes re-cropped at the same queued key");
+  assert.equal(entry.comment, "shrink me", "38: comment untouched");
+  console.log("PASS 38: shrink restores the popped element and re-crops without page lookup");
+}
+
+{
+  const tab = 144;
+  setClaim(tab, "sess-recrop-gone");
+  const oldElement = {
+    selector: "#gone", domPath: "html > body > div", tag: "div", role: "",
+    text: "", ariaLabel: null, id: null, className: "",
+    rect: { x: 0, y: 0, width: 10, height: 10 }
+  };
+  const entryId = await seedEntry(tab, "gone element", {
+    element: oldElement,
+    elementStack: [{ selector: "#child", tag: "span" }],
+  });
+  setScriptBehaviors([{ describe: { found: false } }]);
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "grow" },
+      { id: tab, url: "https://example.com/page", windowId: 7 },
+      {}
+    ),
+    /Original element is gone from the page/,
+    "39: gone element throws the not-found error"
+  );
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.deepEqual(entry.element, oldElement, "39: element untouched");
+  assert.equal(entry.elementStack.length, 1, "39: stack untouched");
+  assert.equal(
+    fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId])).dataUrl,
+    "data:image/png;base64,AAA",
+    "39: bytes untouched"
+  );
+  console.log("PASS 39: element gone leaves the entry and its bytes untouched");
+}
+
+{
+  const tab = 146;
+  setClaim(tab, "sess-recrop-url");
+  const entryId = await seedEntry(tab, "wrong page", {
+    element: { selector: "#x", tag: "span" },
+  });
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "grow" },
+      { id: tab, url: "https://other.example.net/page", windowId: 7 },
+      {}
+    ),
+    /Original element is gone from the page/,
+    "40: origin mismatch throws the gone error"
+  );
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.equal(entry.element.selector, "#x", "40: element untouched");
+  assert.equal(
+    fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId])).dataUrl,
+    "data:image/png;base64,AAA",
+    "40: bytes untouched"
+  );
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "shrink" },
+      { id: tab, url: "https://other.example.net/page", windowId: 7 },
+      {}
+    ),
+    /Original element is gone from the page/,
+    "40: shrink is guarded by the same origin check"
+  );
+  console.log("PASS 40: origin mismatch guards both directions and leaves the entry untouched");
+}
+
+{
+  const tab = 148;
+  setClaim(tab, "sess-recrop-boundary");
+  const oldElement = {
+    selector: "#x", domPath: "html > body > div", tag: "div", role: "",
+    text: "", ariaLabel: null, id: null, className: "",
+    rect: { x: 0, y: 0, width: 10, height: 10 }
+  };
+  const entryId = await seedEntry(tab, "at the top", { element: oldElement, elementStack: [] });
+  setScriptBehaviors([{ describe: { found: false, boundary: true } }]);
+  const res = await sandbox.runMessageAction(
+    { type: "update_queue_element", id: entryId, direction: "grow" },
+    { id: tab, url: "https://example.com/page", windowId: 7 },
+    {}
+  );
+  assert.equal(res.ok, true, "41: boundary grow is a success");
+  assert.equal(res.moved, false, "41: boundary grow reports moved false");
+  assert.equal(res.element, undefined, "41: boundary grow carries no element");
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.deepEqual(entry.element, oldElement, "41: element untouched");
+  assert.deepEqual(entry.elementStack, [], "41: stack untouched");
+  assert.equal(
+    fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId])).dataUrl,
+    "data:image/png;base64,AAA",
+    "41: bytes untouched (no capture on the boundary path)"
+  );
+  console.log("PASS 41: documentElement boundary is a no-op success that touches nothing");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

@@ -401,6 +401,28 @@ async function navigateSelection(direction) {
   }
 }
 
+async function recropQueueElement(entry, direction) {
+  if (state.pending)
+    return;
+  try {
+    const response = await sendPanelMessage({ type: "update_queue_element", id: entry.id, direction });
+    if (!response?.ok) {
+      toast("error", response?.error || "The annotation could not be re-cropped.");
+      return;
+    }
+    if (response.moved === false)
+      return;
+    const current = (state.queue || []).find((item) => item.id === entry.id);
+    if (current && response.element)
+      current.element = response.element;
+    if (response.previewUrl)
+      state.queueShots[entry.id] = response.previewUrl;
+    render();
+  } catch (error) {
+    toast("error", error?.message || "The annotation could not be re-cropped.");
+  }
+}
+
 async function sendQueue() {
   if (state.pending)
     return;
@@ -1140,12 +1162,35 @@ function queueDismissNode(entry, index) {
   ]);
 }
 
+function queueRecropNode(entry) {
+  const tag = entry?.element?.tag;
+  if (!entry?.element?.selector || tag === "region" || tag === "viewport")
+    return null;
+  return h("div", { className: "queue-recrop" }, [
+    h("button", {
+      className: "btn small ghost",
+      text: "Grow",
+      attrs: { type: "button", title: "Grow target to its parent element", "aria-label": "Grow target to its parent element" },
+      disabled: state.pending,
+      on: { click: () => recropQueueElement(entry, "grow") }
+    }),
+    h("button", {
+      className: "btn small ghost",
+      text: "Shrink",
+      attrs: { type: "button", title: "Shrink target back", "aria-label": "Shrink target back" },
+      disabled: state.pending,
+      on: { click: () => recropQueueElement(entry, "shrink") }
+    })
+  ]);
+}
+
 function queueItemNode(entry, index) {
   return h("div", { className: "queue-item" }, [
     queueShotNode(entry, index),
     h("div", { className: "queue-content" }, [
       queueCommentNode(entry, index),
-      queueMetaNode(entry)
+      queueMetaNode(entry),
+      queueRecropNode(entry)
     ]),
     queueDismissNode(entry, index)
   ]);

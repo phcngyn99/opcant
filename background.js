@@ -1870,6 +1870,9 @@ function createAnnotationQueueStore() {
       comment,
       targetMode: normalizeTargetMode(entry.targetMode),
       element: entry.element || null,
+      elementStack: Array.isArray(entry.elementStack)
+        ? entry.elementStack.filter((item) => item && typeof item === "object")
+        : [],
       viewport: entry.viewport || null,
       page: entry.page || null,
       screenshot: null,
@@ -2137,6 +2140,28 @@ function createAnnotationQueueStore() {
       await save();
       return true;
     },
+    async replaceElement(tabId, id, patch) {
+      if (tabId == null)
+        return false;
+      const list = queues.get(tabId);
+      if (!list)
+        return false;
+      const entry = list.find((item) => item.id === id);
+      if (!entry)
+        return false;
+      const previousElement = entry.element;
+      const previousStack = entry.elementStack;
+      entry.element = patch.element;
+      entry.elementStack = patch.elementStack;
+      try {
+        await save();
+      } catch (error) {
+        entry.element = previousElement;
+        entry.elementStack = previousStack;
+        throw error;
+      }
+      return true;
+    },
     async remove(tabId, id) {
       if (tabId == null)
         return false;
@@ -2311,6 +2336,7 @@ var MESSAGE_TYPE = {
   DONE_SHOTS: "done_shots",
   RESEND_DONE: "resend_done_annotation",
   UPDATE_QUEUE: "update_queue",
+  UPDATE_QUEUE_ELEMENT: "update_queue_element",
   PANEL_PERMISSIONS: "panel_permissions",
   PANEL_PERMISSION_REPLY: "panel_permission_reply",
   PANEL_START: "panel_start_annotation",
@@ -2338,6 +2364,78 @@ function toOriginPattern(url) {
   } catch {
     return null;
   }
+}
+function toUrlOrigin(url) {
+  if (typeof url !== "string" || !url)
+    return null;
+  try {
+    const parsed = new URL(url);
+    return /^https?:$/.test(parsed.protocol) ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+function describeGrownParentElement(selector) {
+  const ROLE_BY_TAG = { A: "link", BUTTON: "button", INPUT: "textbox", SELECT: "combobox", TEXTAREA: "textbox" };
+  const el = document.querySelector(selector);
+  if (!el)
+    return { found: false };
+  const parent = el.parentElement;
+  if (!parent || parent === document.documentElement)
+    return { found: false, boundary: true };
+  function buildSelector(node) {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE)
+      return "";
+    if (node.id)
+      return `#${CSS.escape(node.id)}`;
+    const parts = [];
+    let current = node;
+    while (current && current.nodeType === Node.ELEMENT_NODE && parts.length < 5) {
+      let part = current.tagName.toLowerCase();
+      if (current.classList && current.classList.length)
+        part += "." + Array.from(current.classList).slice(0, 2).map(CSS.escape).join(".");
+      const parentNode = current.parentElement;
+      if (parentNode) {
+        const currentTag = current.tagName;
+        const siblings = Array.from(parentNode.children).filter((child) => child.tagName === currentTag);
+        if (siblings.length > 1)
+          part += `:nth-of-type(${siblings.indexOf(current) + 1})`;
+      }
+      parts.unshift(part);
+      if (current.parentElement?.id) {
+        parts.unshift(`#${CSS.escape(current.parentElement.id)}`);
+        break;
+      }
+      current = current.parentElement;
+    }
+    return parts.join(" > ");
+  }
+  const rect = parent.getBoundingClientRect();
+  const path = [];
+  let node = parent;
+  for (; node && path.length < 16; node = node.parentElement)
+    path.unshift(node.localName);
+  if (node)
+    path.unshift("…");
+  return {
+    found: true,
+    element: {
+      selector: buildSelector(parent),
+      domPath: path.join(" > "),
+      tag: parent.tagName.toLowerCase(),
+      role: parent.getAttribute("role") || ROLE_BY_TAG[parent.tagName] || "",
+      text: (parent.innerText || parent.textContent || "").trim().replace(/\s+/g, " ").slice(0, 500),
+      ariaLabel: parent.getAttribute("aria-label"),
+      id: parent.id || null,
+      className: typeof parent.className === "string" ? parent.className : "",
+      rect: {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      }
+    }
+  };
 }
 function sessionLabel(session) {
   return session?.title || session?.id;
@@ -2801,6 +2899,54 @@ async function runMessageAction(message, tab, sender) {
       throw new Error("Tab is not connected to an OpenCode instance");
     const updated = await annotationQueues.update(scope, message.id, { comment });
     return { ok: true, updated };
+  }
+  if (message.type === "update_queue_element") {
+    if (tab?.id === undefined)
+      throw new Error("No active tab found");
+    if (typeof message.id !== "string" || !message.id)
+      throw new Error("id is required");
+    if (message.direction !== "grow" && message.direction !== "shrink")
+      throw new Error("direction must be grow or shrink");
+    const scope = queueScopeForTab(tab?.id);
+    if (!scope)
+      throw new Error("Tab is not connected to an OpenCode instance");
+    const entry = annotationQueues.list(scope).find((item) => item.id === message.id);
+    if (!entry)
+      throw new Error("This annotation is no longer in the queue.");
+    if (!entry.element || isAreaTag(entry.element.tag))
+      throw new Error("Only element picks can be re-cropped.");
+    if (toUrlOrigin(entry.page?.url) !== toUrlOrigin(tab.url))
+      throw new Error("Original element is gone from the page");
+    const previousStack = Array.isArray(entry.elementStack) ? entry.elementStack : [];
+    let info;
+    let nextStack;
+    if (message.direction === "shrink") {
+      const stack = previousStack.slice();
+      info = stack.pop();
+      if (!info || typeof info !== "object")
+        throw new Error("Nothing earlier to shrink back to.");
+      nextStack = stack;
+    } else {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: "ISOLATED",
+        func: describeGrownParentElement,
+        args: [entry.element.selector]
+      });
+      const payload = results?.[0]?.result;
+      if (!payload?.found) {
+        if (payload?.boundary)
+          return { ok: true, moved: false };
+        throw new Error("Original element is gone from the page");
+      }
+      info = payload.element;
+      nextStack = [...previousStack, entry.element];
+    }
+    const shot = await captureVisibleTabWithTimeout(tab.windowId);
+    const dataUrl = await cropScreenshot(tab.id, shot, info.rect, entry.viewport) || shot;
+    await doneReplayStore.saveQueued(scope, entry.id, dataUrl);
+    await annotationQueues.replaceElement(scope, entry.id, { element: info, elementStack: nextStack });
+    return { ok: true, moved: true, element: info, previewUrl: dataUrl };
   }
   if (message.type === "queue_shots") {
     if (tab?.id === undefined)

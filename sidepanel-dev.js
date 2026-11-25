@@ -85,6 +85,23 @@
         entry.comment = message?.comment ?? entry.comment;
       return { ok: true };
     },
+    update_queue_element: (message) => {
+      const entry = (fakeState.queue || []).find((q) => q.id === message?.id);
+      if (entry?.element) {
+        entry.element = {
+          ...entry.element,
+          selector: `${entry.element.selector || "#x"} > div`,
+          tag: "div"
+        };
+        return {
+          ok: true,
+          moved: true,
+          element: entry.element,
+          previewUrl: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='44'%3E%3Crect width='180' height='44' fill='%23262626'/%3E%3Ctext x='90' y='27' fill='white' text-anchor='middle'%3ERe-cropped%3C/text%3E%3C/svg%3E"
+        };
+      }
+      return { ok: true, moved: false };
+    },
     queue_shots: () => ({
       ok: true,
       shots: Object.fromEntries((fakeState.queue || []).filter((q) => q.hasScreenshot).map((q) => [q.id, "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iNDQiPjxyZWN0IHdpZHRoPSIxODAiIGhlaWdodD0iNDQiIHJ4PSIxMCIgZmlsbD0iIzI2MjYyNiIvPjx0ZXh0IHg9IjkwIiB5PSIyOCIgZm9udC1mYW1pbHk9Ii1hcHBsZS1zeXN0ZW0sU2Vnb2UgVUksc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZmlsbD0iI2ZhZmFmYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+U3RhcnQgZnJlZSB0cmlhbDwvdGV4dD48L3N2Zz4="]))
