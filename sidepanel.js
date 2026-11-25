@@ -387,6 +387,20 @@ async function reselectElement() {
   }
 }
 
+async function navigateSelection(direction) {
+  if (state.pending)
+    return;
+  try {
+    const response = await sendPanelMessage({ type: "selection_navigate", direction });
+    if (!response?.ok) {
+      toast("error", response?.error || "Selection is not active on the page.");
+      return;
+    }
+  } catch (error) {
+    toast("error", error?.message || "Selection is not active on the page.");
+  }
+}
+
 async function sendQueue() {
   if (state.pending)
     return;
@@ -917,16 +931,34 @@ function selectionNode() {
     ["Viewport", viewport?.width && viewport?.height ? `${viewport.width} × ${viewport.height}` : ""]
   ].filter(([, value]) => value);
   if (details.length) {
-    root.appendChild(h("details", {
-      className: "selection-details",
-      attrs: { open: app.querySelector(".selection-details")?.open === true }
-    }, [
+    const detailsChildren = [
       h("summary", { text: "Selection details" }),
       h("dl", {}, details.flatMap(([name, value]) => [
         h("dt", { text: name }),
         h("dd", { text: value })
       ]))
-    ]));
+    ];
+    if (info.selector)
+      detailsChildren.push(h("div", { className: "element-row" }, [
+        h("button", {
+          className: "btn small ghost",
+          text: "Grow",
+          attrs: { type: "button", title: "Grow selection to parent element", "aria-label": "Grow selection to parent element" },
+          disabled: state.pending,
+          on: { click: () => navigateSelection("grow") }
+        }),
+        h("button", {
+          className: "btn small ghost",
+          text: "Shrink",
+          attrs: { type: "button", title: "Shrink selection back", "aria-label": "Shrink selection back" },
+          disabled: state.pending,
+          on: { click: () => navigateSelection("shrink") }
+        })
+      ]));
+    root.appendChild(h("details", {
+      className: "selection-details",
+      attrs: { open: app.querySelector(".selection-details")?.open === true }
+    }, detailsChildren));
   }
   return root;
 }

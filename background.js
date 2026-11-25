@@ -56,6 +56,9 @@ function broadcastPanelChanged() {
 function normalizeTargetMode(value) {
   return value === "subagent" ? "subagent" : "main";
 }
+function isAreaTag(tag) {
+  return tag === "region" || tag === "viewport";
+}
 function toQueueSummary(entry) {
   const element = entry?.element || null;
   return {
@@ -2314,6 +2317,7 @@ var MESSAGE_TYPE = {
   SELECTION_PICK: "selection_pick",
   SELECTION_CANCEL: "selection_cancel",
   SELECTION_EXITED: "selection_exited",
+  SELECTION_NAVIGATE: "selection_navigate",
   GET_QUEUE_COPY: "get_queue_for_copy"
 };
 function isSupportedMessage(message) {
@@ -2921,6 +2925,18 @@ async function runMessageAction(message, tab, sender) {
       await enterSelectionMode(tab.id);
     return { ok: true };
   }
+  if (message.type === "selection_navigate") {
+    if (!tab.id)
+      throw new Error("No active tab found");
+    const command = message.direction === "grow" ? "opc_selection_grow" : "opc_selection_shrink";
+    let response = null;
+    try {
+      response = await chrome.tabs.sendMessage(tab.id, { type: command });
+    } catch {}
+    if (!response)
+      throw new Error("Selection is not active on the page.");
+    return { ok: true, moved: response.ok === true };
+  }
   if (message.type === "panel_submit_annotation") {
     if (!tab.id)
       throw new Error("No active tab found");
@@ -2931,7 +2947,6 @@ async function runMessageAction(message, tab, sender) {
     const tabId = sender?.tab?.id;
     const session = selectionSessions.get(tabId);
     const scope = queueScopeForTab(tabId);
-    const isAreaTag = (tag) => tag === "region" || tag === "viewport";
     const reposition = message.reposition === true && session?.phase === "locked" && session.scope === scope
       && !session.saving
       && ((session.element.tag === "region" && message.element?.tag === "region")

@@ -163,6 +163,7 @@
       fakeState.selection = { phase: "hover" };
       return { ok: true };
     },
+    selection_navigate: () => ({ ok: true, moved: true }),
     panel_submit_annotation: (message) => {
       if (message?.comment) {
         fakeState.queue.push({
