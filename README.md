@@ -6,10 +6,14 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.11.1**.
+Current extension version: **1.12.0**.
 
 After picking a target, expand **Selection details** for the page URL, selector, DOM
 path, role, text, and viewport bounds when available.
+
+The annotation queue, in-progress items, and done history survive a browser
+restart. Data is removed when the user clears or deletes it, or automatically
+when the OpenCode session is gone.
 
 Click a chat to connect and start Pick. Drag the note composer by its header.
 For an element pick, the plus button opens its descendant tree. Type `@` and an optional tag, ID, or class to filter the

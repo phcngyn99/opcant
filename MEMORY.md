@@ -431,3 +431,18 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - Add badge begins at the second *d*. Composer action controls align and stay
   within the viewport.
 
+## 2026-11-25 — durable annotation storage (1.12.0)
+
+- Plan: `docs/plans/2026-11-25-durable-annotation-storage.md`.
+- Layout: annotation metadata (queue, in-progress, done history) lives in
+  `chrome.storage.local`; queued screenshot bytes live in IndexedDB
+  `opcant-done-replay` under the reserved attempt id `"queued"` and hydrate on
+  load. Same store already used for Done replay keeps one storage mechanism.
+- Why this split: autosave rewrites queue rows on every keystroke debounce and
+  must not re-serialize image bytes each time; the plugin can be unreachable at
+  startup, so availability checks must never purge history by accident.
+- Dead-session purge is lazy: a `/activity` 404 marks the scope gone and
+  purges its data then, not on a startup sweep that could hit a temporarily
+  unavailable plugin. Startup only orphans screenshots whose metadata is gone.
+- Manifest adds `unlimitedStorage` so history + bytes fit without quota errors.
+

@@ -2608,6 +2608,8 @@ async function resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment) {
   const nextAttemptId = nextSendAttemptId();
   const timestamp = Date.now();
   const baselineActivity = await fetchSessionActivity(claim, sessionId);
+  if (baselineActivity?.missing)
+    throw new Error("This OpenCode session is gone; reconnect the panel");
   if (typeof baselineActivity?.instanceId !== "string" || !Number.isInteger(baselineActivity.executionId))
     throw new Error("Restart the OpenCode plugin to enable Done tracking");
   if (["working", "queued"].includes(baselineActivity.state))
