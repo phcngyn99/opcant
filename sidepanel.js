@@ -751,6 +751,8 @@ function startDoneEdit(attempt, entry) {
 }
 
 function cancelDoneEdit() {
+  if (state.doneBusy)
+    return;
   state.editingDoneId = null;
   state.editingDoneEntryId = null;
   state.editDonePrompt = "";
@@ -784,16 +786,15 @@ async function resendDone() {
 }
 
 function doneEditButton(attempt, entry, inHeader) {
-  const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
   return h("button", {
     className: inHeader ? "icon-btn" : "btn small ghost done-edit",
     attrs: {
       type: "button",
-      "aria-label": editing ? "Cancel prompt edit" : `Edit prompt for ${entry.tag || "annotation"}`,
-      title: editing ? "Cancel editing" : "Edit prompt"
+      "aria-label": `Edit prompt for ${entry.tag || "annotation"}`,
+      title: "Edit prompt"
     },
-    on: { click: () => editing ? cancelDoneEdit() : startDoneEdit(attempt, entry) }
-  }, [editing ? h("span", { text: inHeader ? "×" : "Cancel" }) : icon("pencil")]);
+    on: { click: () => startDoneEdit(attempt, entry) }
+  }, [icon("pencil")]);
 }
 
 function doneNode() {
@@ -813,17 +814,18 @@ function doneNode() {
   const list = h("div", { className: `list cards${state.doneOpen === false ? " collapsed" : ""}` });
   for (const attempt of done) {
     const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
+    const editing = state.editingDoneId === attempt.attemptId;
     const row = h("div", { className: "history-item done-item" }, [
-      snapshots.length ? doneEditButton(attempt, snapshots[0], true) : h("span"),
+      !editing && snapshots.length ? doneEditButton(attempt, snapshots[0], true) : h("span"),
       h("div", { className: "history-content" }, [
         h("div", { className: "history-summary", text: historySummary(snapshots, attempt.totalCount) }),
         h("div", { className: "history-meta", text: historyMetaText(attempt, "sent", { label: "Done", mark: "✓" }, null) })
       ]),
-      historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt),
-      snapshots.length > 1 || state.editingDoneId === attempt.attemptId ? h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
+      historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt, editing),
+      snapshots.length > 1 || editing ? h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
         const key = `${attempt.attemptId}:${entry.id}`;
         const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
-        if (!editing && entry === snapshots[0])
+        if (!editing && (entry === snapshots[0] || state.editingDoneId === attempt.attemptId))
           return null;
         return h("div", { className: "sent-detail done-detail" }, [
           editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
@@ -843,7 +845,7 @@ function doneNode() {
             : null,
           editing
             ? h("button", {
-              className: "btn small done-resend",
+              className: "btn full done-resend",
               text: state.doneBusy ? "Resending…" : "Resend",
               attrs: {
                 type: "button",
@@ -854,7 +856,7 @@ function doneNode() {
               on: { click: resendDone }
             })
             : null,
-          entry !== snapshots[0] ? doneEditButton(attempt, entry, false) : null
+          !editing && entry !== snapshots[0] ? doneEditButton(attempt, entry, false) : null
         ]);
       })) : null
     ]);
@@ -1263,14 +1265,14 @@ function historySummaryNode(summary, expandable, expanded, toggle) {
   });
 }
 
-function historyDismissNode(summary, attempt) {
+function historyDismissNode(summary, attempt, editing = false) {
   return h("div", { className: "history-dismiss" }, [
     h("button", {
       className: "icon-btn",
       text: "×",
-      attrs: { type: "button", "aria-label": `Clear sent record for ${summary}`, title: "Clear record" },
-      disabled: state.pending,
-      on: { click: () => clearHistoryAttempt(attempt) }
+      attrs: { type: "button", "aria-label": editing ? "Cancel prompt edit" : `Clear sent record for ${summary}`, title: editing ? "Cancel editing" : "Clear record" },
+      disabled: state.pending || (editing && state.doneBusy),
+      on: { click: () => editing ? cancelDoneEdit() : clearHistoryAttempt(attempt) }
     })
   ]);
 }
@@ -1692,7 +1694,8 @@ function render() {
   app.replaceChildren(ui);
   if (document.scrollingElement)
     document.scrollingElement.scrollTop = scrollTop;
-  if (state.focusDoneEdit) {
+  const focusDoneEdit = state.focusDoneEdit;
+  if (focusDoneEdit) {
     state.focusDoneEdit = false;
     const donePrompt = ui.querySelector(".done-prompt");
     donePrompt?.focus({ preventScroll: true });
@@ -1707,7 +1710,7 @@ function render() {
       queueEdit.setSelectionRange(queueEdit.value.length, queueEdit.value.length);
     }
   }
-  if (focusIndex >= 0) {
+  if (!focusDoneEdit && focusIndex >= 0) {
     const next = ui.querySelectorAll(FOCUSABLE)[focusIndex];
     if (next && next.tagName === activeTag && !next.disabled) {
       next.focus({ preventScroll: true });
