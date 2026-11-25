@@ -193,6 +193,13 @@
         border-radius: var(--radius-element);
         background: var(--color-background-muted);
       }
+      .element-list[data-preview] {
+        position: fixed;
+        z-index: 3;
+        pointer-events: none;
+        max-height: min(24dvh, 10rem, var(--preview-space));
+        box-shadow: 0 0 0 1px var(--color-border), var(--shadow-med);
+      }
       .element-list button {
         display: block;
         width: 100%;
@@ -203,6 +210,11 @@
       }
       .element-list button:hover, .element-list button:focus-visible {
         background: var(--color-background-surface);
+      }
+      .element-list button[data-ancestor] { color: var(--color-text-orange); }
+      .element-list button[data-current] {
+        background: var(--color-background-orange);
+        box-shadow: inset 0 0 0 1px var(--color-icon-orange);
       }
       .element-list button:focus-visible { outline-offset: -2px; }
       .element-list p { margin: var(--spacing-2); color: var(--color-text-secondary); }
@@ -743,6 +755,8 @@
   let mention = null;
   let mentionMatches = [];
   let treeOpen = false;
+  let hoveredMention = null;
+  let mentionMirror = null;
   let pointer = null;
   let pick = null;
   let saving = false;
@@ -790,6 +804,8 @@
     return match ? { start: caret - match[1].length, end: caret, query: match[2].toLowerCase() } : null;
   }
   function setTreeOpen(open) {
+    if (hoveredMention)
+      showMentionHover(null);
     treeOpen = open && Boolean(pickedElement);
     elementList.hidden = !treeOpen;
     elementToggle.setAttribute("aria-expanded", String(treeOpen));
@@ -803,10 +819,21 @@
     mentionMatches = [];
     const rows = document.createDocumentFragment();
     const query = mention?.query || "";
+    const visited = new Set();
     const walker = document.createTreeWalker(pickedElement, NodeFilter.SHOW_ELEMENT);
     for (let child = walker.nextNode(); child && mentionMatches.length < 150; child = walker.nextNode()) {
       if (query && ![child.localName, child.id, ...child.classList].some((name) => name.toLowerCase().includes(query.replace(/^[#.]/, ""))))
         continue;
+      appendRow(child);
+    }
+    if (hoveredMention && hoveredMention !== pickedElement) {
+      const missing = [];
+      for (let node = hoveredMention; node !== pickedElement && !visited.has(node); node = node.parentElement)
+        missing.unshift(node);
+      missing.forEach(appendRow);
+    }
+    function appendRow(child) {
+      visited.add(child);
       let depth = 0;
       for (let parent = child.parentElement; parent !== pickedElement && depth < 5; parent = parent.parentElement)
         depth++;
@@ -827,6 +854,108 @@
     }
     elementList.replaceChildren(rows);
     elementList.scrollTop = 0;
+  }
+  function markMentionBranch(element) {
+    mentionMatches.forEach((child, index) => {
+      const row = elementList.children[index];
+      row.toggleAttribute("data-current", child === element);
+      row.toggleAttribute("data-ancestor", Boolean(element && child !== element && child.contains(element)));
+    });
+    const current = elementList.querySelector("[data-current]");
+    if (current) {
+      const listRect = elementList.getBoundingClientRect();
+      const rowRect = current.getBoundingClientRect();
+      if (rowRect.bottom > listRect.bottom)
+        elementList.scrollTop += rowRect.bottom - listRect.bottom;
+      else if (rowRect.top < listRect.top)
+        elementList.scrollTop -= listRect.top - rowRect.top;
+    }
+  }
+  function showMentionHover(element) {
+    if (element === hoveredMention)
+      return;
+    hoveredMention = element;
+    previewMention(element);
+    if (!element) {
+      if (elementList.hasAttribute("data-preview")) {
+        elementList.removeAttribute("data-preview");
+        elementList.hidden = !treeOpen;
+        elementList.inert = false;
+        elementList.removeAttribute("style");
+        if (treeOpen)
+          renderElementList();
+        else
+          elementList.replaceChildren();
+      }
+      if (treeOpen)
+        markMentionBranch(null);
+      return;
+    }
+    if (!treeOpen) {
+      const rect = composer.getBoundingClientRect();
+      const gap = 8;
+      const below = innerHeight - rect.bottom - gap;
+      const above = rect.top - gap;
+      const useBelow = below >= 120 || below >= above;
+      elementList.dataset.preview = "";
+      elementList.inert = true;
+      elementList.style.left = `${rect.left}px`;
+      elementList.style.width = `${rect.width}px`;
+      elementList.style.top = useBelow ? `${rect.bottom + gap}px` : "";
+      elementList.style.bottom = useBelow ? "" : `${innerHeight - rect.top + gap}px`;
+      elementList.style.setProperty("--preview-space", `${Math.max(0, useBelow ? below : above)}px`);
+      elementList.hidden = false;
+      renderElementList();
+    } else if (!mentionMatches.includes(element)) {
+      renderElementList();
+    }
+    markMentionBranch(element);
+  }
+  function mentionAtPoint(event) {
+    if (!pickedElement?.isConnected || saving || mention || !comment.value.includes("@<"))
+      return null;
+    const mentions = [...comment.value.matchAll(/@<(:scope(?: > (?:\\.|[^\\>:\n])+?:nth-of-type\([1-9]\d*\))*)>/g)];
+    if (!mentions.length)
+      return null;
+    if (!mentionMirror) {
+      mentionMirror = document.createElement("div");
+      Object.assign(mentionMirror.style, {
+        position: "fixed",
+        visibility: "hidden",
+        pointerEvents: "none",
+        boxSizing: "border-box",
+        whiteSpace: "pre-wrap",
+        overflowWrap: "break-word",
+        border: "0",
+        margin: "0"
+      });
+      themeRoot.appendChild(mentionMirror);
+    }
+    const rect = comment.getBoundingClientRect();
+    const style = getComputedStyle(comment);
+    for (const property of ["font", "lineHeight", "letterSpacing", "wordSpacing", "tabSize", "textIndent", "textAlign", "direction", "padding"])
+      mentionMirror.style[property] = style[property];
+    Object.assign(mentionMirror.style, {
+      left: `${rect.left + comment.clientLeft - comment.scrollLeft}px`,
+      top: `${rect.top + comment.clientTop - comment.scrollTop}px`,
+      width: `${comment.clientWidth}px`
+    });
+    mentionMirror.textContent = comment.value;
+    const range = document.createRange();
+    for (const match of mentions) {
+      range.setStart(mentionMirror.firstChild, match.index);
+      range.setEnd(mentionMirror.firstChild, match.index + match[0].length);
+      if (!Array.from(range.getClientRects()).some((line) =>
+        event.clientX >= line.left && event.clientX < line.right &&
+        event.clientY >= line.top && event.clientY < line.bottom))
+        continue;
+      try {
+        return match[1] === ":scope" ? pickedElement : pickedElement.querySelector(match[1]);
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
   function previewMention(element) {
     highlight(element && pickedElement?.contains(element) ? element.getBoundingClientRect() : lockedRect);
@@ -1241,7 +1370,11 @@
     if (mention || wasMentioning)
       setTreeOpen(Boolean(mention));
   }
+  comment.addEventListener("pointermove", (event) => showMentionHover(mentionAtPoint(event)));
+  comment.addEventListener("pointerleave", () => showMentionHover(null));
+  comment.addEventListener("scroll", () => showMentionHover(null));
   comment.addEventListener("input", () => {
+    showMentionHover(null);
     updateMention();
     syncAddControls();
     placeComposer();
