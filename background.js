@@ -1710,8 +1710,16 @@ function createDoneReplayStore() {
     const db = await database();
     const transaction = db.transaction("screenshots", "readonly");
     const done = transactionDone(transaction);
-    const [rows] = await Promise.all([requestValue(transaction.objectStore("screenshots").getAll()), done]);
-    return (rows || []).filter((row) => row?.attemptId === attemptId);
+    const [keys] = await Promise.all([requestValue(transaction.objectStore("screenshots").getAllKeys()), done]);
+    const rows = [];
+    for (const rowKey of keys || []) {
+      try {
+        const [scope, rowAttemptId, entryId] = JSON.parse(rowKey);
+        if (rowAttemptId === attemptId)
+          rows.push({ scope, attemptId: rowAttemptId, entryId });
+      } catch {}
+    }
+    return rows;
   }
   async function saveQueued(scope, entryId, dataUrl) {
     return await save(scope, QUEUED_SCREENSHOT_ATTEMPT_ID, entryId, dataUrl);
@@ -2231,8 +2239,11 @@ async function sweepOrphanQueuedScreenshots() {
         if (entry?.hasScreenshot && entry.id)
           referenced.add(JSON.stringify([scope, entry.id]));
     for (const row of rows || []) {
-      if (row?.scope && row?.entryId && !referenced.has(JSON.stringify([row.scope, row.entryId])))
-        await doneReplayStore.deleteQueued(row.scope, row.entryId).catch(() => {});
+      if (!row?.scope || !row?.entryId || referenced.has(JSON.stringify([row.scope, row.entryId])))
+        continue;
+      if (annotationQueues.list(row.scope).some((entry) => entry?.id === row.entryId && entry.hasScreenshot))
+        continue;
+      await doneReplayStore.deleteQueued(row.scope, row.entryId).catch(() => {});
     }
   } catch {}
 }

@@ -164,6 +164,14 @@ function createFakeIndexedDB() {
       });
       return request;
     }
+    getAllKeys() {
+      const request = new FakeRequest();
+      this.wire(request);
+      request.settle(() => {
+        request.result = Array.from(rows.keys());
+      });
+      return request;
+    }
     delete(rowKey) {
       const request = new FakeRequest();
       if (failNextDeleteError) {
