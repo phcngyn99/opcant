@@ -404,6 +404,8 @@ async function navigateSelection(direction) {
 async function recropQueueElement(entry, direction) {
   if (state.pending)
     return;
+  state.pending = true;
+  render();
   try {
     const response = await sendPanelMessage({ type: "update_queue_element", id: entry.id, direction });
     if (!response?.ok) {
@@ -417,9 +419,11 @@ async function recropQueueElement(entry, direction) {
       current.element = response.element;
     if (response.previewUrl)
       state.queueShots[entry.id] = response.previewUrl;
-    render();
   } catch (error) {
     toast("error", error?.message || "The annotation could not be re-cropped.");
+  } finally {
+    state.pending = false;
+    render();
   }
 }
 

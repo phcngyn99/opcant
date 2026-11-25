@@ -1413,6 +1413,55 @@ async function captureSelection(tabId, session) {
     throw new Error("Could not crop the area. Pick it again.");
   return cropped || shot;
 }
+async function recropQueueElement(tab, message) {
+  if (typeof message.id !== "string" || !message.id)
+    throw new Error("id is required");
+  if (message.direction !== "grow" && message.direction !== "shrink")
+    throw new Error("direction must be grow or shrink");
+  const scope = queueScopeForTab(tab?.id);
+  if (!scope)
+    throw new Error("Tab is not connected to an OpenCode instance");
+  const entry = annotationQueues.list(scope).find((item) => item.id === message.id);
+  if (!entry)
+    throw new Error("This annotation is no longer in the queue.");
+  if (!entry.element || isAreaTag(entry.element.tag))
+    throw new Error("Only element picks can be re-cropped.");
+  if (toUrlOrigin(entry.page?.url) !== toUrlOrigin(tab.url))
+    throw new Error("The page has changed since the annotation was added.");
+  const previousStack = Array.isArray(entry.elementStack) ? entry.elementStack : [];
+  let info;
+  let nextStack;
+  if (message.direction === "shrink") {
+    const stack = previousStack.slice();
+    info = stack.pop();
+    if (!info || typeof info !== "object")
+      throw new Error("Nothing earlier to shrink back to.");
+    nextStack = stack;
+  } else {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: "ISOLATED",
+      func: describeGrownParentElement,
+      args: [entry.element.selector]
+    });
+    const payload = results?.[0]?.result;
+    if (!payload?.found) {
+      if (payload?.boundary)
+        return { ok: true, moved: false };
+      throw new Error("Original element is gone from the page");
+    }
+    info = payload.element;
+    nextStack = [...previousStack, entry.element];
+  }
+  const shot = await captureVisibleTabWithTimeout(tab.windowId);
+  const dataUrl = await cropScreenshot(tab.id, shot, info.rect, entry.viewport) || shot;
+  const current = await chrome.tabs.get(tab.id);
+  if (!current?.active || toUrlOrigin(entry.page?.url) !== toUrlOrigin(current.url))
+    throw new Error("The page has changed since the annotation was added.");
+  await doneReplayStore.saveQueued(scope, entry.id, dataUrl);
+  await annotationQueues.replaceElement(scope, entry.id, { element: info, elementStack: nextStack });
+  return { ok: true, moved: true, element: info, previewUrl: dataUrl };
+}
 async function submitPanelAnnotation(tabId, message) {
   const session = selectionSessions.get(tabId);
   if (session?.phase !== "locked" || !session.element)
@@ -2148,6 +2197,8 @@ function createAnnotationQueueStore() {
         return false;
       const entry = list.find((item) => item.id === id);
       if (!entry)
+        return false;
+      if (!patch?.element || typeof patch.element !== "object" || !Array.isArray(patch.elementStack))
         return false;
       const previousElement = entry.element;
       const previousStack = entry.elementStack;
@@ -2903,50 +2954,7 @@ async function runMessageAction(message, tab, sender) {
   if (message.type === "update_queue_element") {
     if (tab?.id === undefined)
       throw new Error("No active tab found");
-    if (typeof message.id !== "string" || !message.id)
-      throw new Error("id is required");
-    if (message.direction !== "grow" && message.direction !== "shrink")
-      throw new Error("direction must be grow or shrink");
-    const scope = queueScopeForTab(tab?.id);
-    if (!scope)
-      throw new Error("Tab is not connected to an OpenCode instance");
-    const entry = annotationQueues.list(scope).find((item) => item.id === message.id);
-    if (!entry)
-      throw new Error("This annotation is no longer in the queue.");
-    if (!entry.element || isAreaTag(entry.element.tag))
-      throw new Error("Only element picks can be re-cropped.");
-    if (toUrlOrigin(entry.page?.url) !== toUrlOrigin(tab.url))
-      throw new Error("Original element is gone from the page");
-    const previousStack = Array.isArray(entry.elementStack) ? entry.elementStack : [];
-    let info;
-    let nextStack;
-    if (message.direction === "shrink") {
-      const stack = previousStack.slice();
-      info = stack.pop();
-      if (!info || typeof info !== "object")
-        throw new Error("Nothing earlier to shrink back to.");
-      nextStack = stack;
-    } else {
-      const results = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        world: "ISOLATED",
-        func: describeGrownParentElement,
-        args: [entry.element.selector]
-      });
-      const payload = results?.[0]?.result;
-      if (!payload?.found) {
-        if (payload?.boundary)
-          return { ok: true, moved: false };
-        throw new Error("Original element is gone from the page");
-      }
-      info = payload.element;
-      nextStack = [...previousStack, entry.element];
-    }
-    const shot = await captureVisibleTabWithTimeout(tab.windowId);
-    const dataUrl = await cropScreenshot(tab.id, shot, info.rect, entry.viewport) || shot;
-    await doneReplayStore.saveQueued(scope, entry.id, dataUrl);
-    await annotationQueues.replaceElement(scope, entry.id, { element: info, elementStack: nextStack });
-    return { ok: true, moved: true, element: info, previewUrl: dataUrl };
+    return await recropQueueElement(tab, message);
   }
   if (message.type === "queue_shots") {
     if (tab?.id === undefined)

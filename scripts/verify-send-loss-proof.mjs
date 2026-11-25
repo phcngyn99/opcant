@@ -7,6 +7,7 @@ const backgroundSrc = fs.readFileSync(new URL("../background.js", import.meta.ur
 
 const sessionData = {};
 const localData = {};
+let failNextLocalSetError = null;
 const sessionArea = {
   async get(keys) {
     if (typeof keys === "string") return { [keys]: sessionData[keys] };
@@ -21,8 +22,18 @@ const localArea = {
     if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, localData[k]]));
     return { ...localData };
   },
-  async set(obj) { Object.assign(localData, obj); },
+  async set(obj) {
+    if (failNextLocalSetError) {
+      const error = failNextLocalSetError;
+      failNextLocalSetError = null;
+      throw error;
+    }
+    Object.assign(localData, obj);
+  },
 };
+function failNextLocalSet(error) {
+  failNextLocalSetError = error;
+}
 
 const fetchPlan = { annotation: [], activity: [], ensureTarget: [] };
 let activityCalls = 0;
@@ -80,6 +91,10 @@ async function fetchStub(url, options = {}) {
   return jsonResponse(404, { ok: false, error: "not found" });
 }
 
+const tabsById = {};
+function setTab(tabId, url, extra = {}) {
+  tabsById[tabId] = { url, ...extra };
+}
 const chromeStub = {
   runtime: {
     getManifest: () => ({ version: "test" }),
@@ -89,8 +104,11 @@ const chromeStub = {
   storage: { session: sessionArea, local: localArea },
   tabs: {
     query: async () => [],
-    get: async () => {
-      throw new Error("no such tab");
+    get: async (tabId) => {
+      const row = tabsById[tabId];
+      if (!row)
+        throw new Error("no such tab");
+      return { id: tabId, active: true, windowId: 7, ...row };
     },
     captureVisibleTab: async () => "data:image/png;base64,SHOT",
     onRemoved: { addListener() {} },
@@ -1097,6 +1115,7 @@ async function flush() {
     rect: { x: 0, y: 0, width: 30, height: 40 }
   };
   const entryId = await seedEntry(tab, "grow me", { element: oldElement, elementStack: [] });
+  setTab(tab, "https://example.com/page");
   setScriptBehaviors([
     { describe: { found: true, element: parentElement } },
     { crop: "data:image/png;base64,CROP" },
@@ -1139,6 +1158,7 @@ async function flush() {
     element: grownElement,
     elementStack: [restoredElement],
   });
+  setTab(tab, "https://example.com/page");
   setScriptBehaviors([{ crop: "data:image/png;base64,SHRUNK" }]);
   const res = await sandbox.runMessageAction(
     { type: "update_queue_element", id: entryId, direction: "shrink" },
@@ -1203,8 +1223,8 @@ async function flush() {
       { id: tab, url: "https://other.example.net/page", windowId: 7 },
       {}
     ),
-    /Original element is gone from the page/,
-    "40: origin mismatch throws the gone error"
+    /The page has changed since the annotation was added\./,
+    "40: origin mismatch throws the page-changed error"
   );
   const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
   assert.equal(entry.element.selector, "#x", "40: element untouched");
@@ -1219,7 +1239,7 @@ async function flush() {
       { id: tab, url: "https://other.example.net/page", windowId: 7 },
       {}
     ),
-    /Original element is gone from the page/,
+    /The page has changed since the annotation was added\./,
     "40: shrink is guarded by the same origin check"
   );
   console.log("PASS 40: origin mismatch guards both directions and leaves the entry untouched");
@@ -1252,6 +1272,89 @@ async function flush() {
     "41: bytes untouched (no capture on the boundary path)"
   );
   console.log("PASS 41: documentElement boundary is a no-op success that touches nothing");
+}
+
+{
+  const tab = 150;
+  setClaim(tab, "sess-recrop-empty");
+  const entryId = await seedEntry(tab, "cannot shrink", {
+    element: { selector: "#x", tag: "span" },
+    elementStack: [],
+  });
+  setTab(tab, "https://example.com/page");
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "shrink" },
+      { id: tab, url: "https://example.com/page", windowId: 7 },
+      {}
+    ),
+    /Nothing earlier to shrink back to\./,
+    "42: shrink on an empty stack throws"
+  );
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.equal(entry.element.selector, "#x", "42: element untouched");
+  assert.deepEqual(entry.elementStack, [], "42: stack untouched");
+  assert.equal(
+    fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId])).dataUrl,
+    "data:image/png;base64,AAA",
+    "42: bytes untouched"
+  );
+  console.log("PASS 42: shrink with an empty stack throws and leaves the entry untouched");
+}
+
+{
+  const tab = 152;
+  setClaim(tab, "sess-recrop-area");
+  const entryId = await seedEntry(tab, "area pick", {
+    element: { selector: "rect-1", tag: "region" },
+  });
+  setTab(tab, "https://example.com/page");
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "grow" },
+      { id: tab, url: "https://example.com/page", windowId: 7 },
+      {}
+    ),
+    /Only element picks can be re-cropped\./,
+    "43: area-tag entries cannot be re-cropped"
+  );
+  const entry = annotationQueues.list(scopeOf(tab)).find((e) => e.id === entryId);
+  assert.equal(entry.element.tag, "region", "43: element untouched");
+  assert.equal(
+    fakeIndexedDB.rows.get(JSON.stringify([scopeOf(tab), "queued", entryId])).dataUrl,
+    "data:image/png;base64,AAA",
+    "43: bytes untouched"
+  );
+  console.log("PASS 43: area-tag entries are rejected before any page work");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  const seedElement = { selector: "#a", tag: "div", rect: { x: 1, y: 1, width: 2, height: 2 } };
+  const seedStack = [{ selector: "#b", tag: "span" }];
+  const id = await store.add("sess-rollback", {
+    ...seedEntryBody("rollback me"),
+    element: seedElement,
+    elementStack: seedStack,
+  });
+  failNextLocalSet(new Error("quota exceeded"));
+  await assert.rejects(
+    store.replaceElement("sess-rollback", id, {
+      element: { selector: "#z", tag: "section" },
+      elementStack: [seedElement],
+    }),
+    /quota exceeded/,
+    "44: replaceElement propagates the metadata save failure"
+  );
+  const entry = store.list("sess-rollback").find((e) => e.id === id);
+  assert.deepEqual(entry.element, seedElement, "44: element restored after the failed save");
+  assert.deepEqual(entry.elementStack, seedStack, "44: stack restored after the failed save");
+  assert.equal(await store.replaceElement("sess-rollback", id, { element: null, elementStack: [] }), false, "44: non-object element patch is rejected without mutating");
+  assert.equal(await store.replaceElement("sess-rollback", id, { element: seedElement, elementStack: "nope" }), false, "44: non-array stack patch is rejected without mutating");
+  assert.equal(entry.element.selector, "#a", "44: guard rejections left the element alone");
+  assert.deepEqual(entry.elementStack, seedStack, "44: guard rejections left the stack alone");
+  console.log("PASS 44: replaceElement rolls back on save failure and rejects malformed patches");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");

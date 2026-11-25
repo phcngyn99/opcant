@@ -236,4 +236,100 @@ function pass(name) {
   pass("picker script carries identical copies of the hierarchy helpers");
 }
 
+{
+  const begin = pickerSrc.indexOf("function describeGrownParentElement(");
+  const stop = pickerSrc.indexOf("function sessionLabel(", begin);
+  assert.ok(begin >= 0 && stop > begin, "describeGrownParentElement found in background.js");
+  const fnSrc = pickerSrc.slice(begin, stop);
+  const lookup = new Map;
+  const pageSandbox = {
+    Node: { ELEMENT_NODE: 1 },
+    CSS: { escape: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&") },
+    document: {
+      documentElement: null,
+      querySelector: (selector) => lookup.get(selector) || null,
+    },
+  };
+  vm.createContext(pageSandbox);
+  vm.runInContext(fnSrc, pageSandbox, { filename: "background.js [describeGrownParentElement]" });
+  const describeGrownParentElement = pageSandbox.describeGrownParentElement;
+  assert.equal(typeof describeGrownParentElement, "function", "describeGrownParentElement extracted");
+
+  function assertParity(actual, expected, label) {
+    assert.equal(
+      Object.keys(actual).join(","),
+      Object.keys(expected).join(","),
+      `${label}: same keys in the same order as describeElement`
+    );
+    for (const key of Object.keys(expected))
+      assert.equal(JSON.stringify(actual[key]), JSON.stringify(expected[key]), `${label}: ${key} matches describeElement`);
+  }
+
+  {
+    const html = new FakeElement("html");
+    const body = new FakeElement("body");
+    body.parentElement = html;
+    pageSandbox.document.documentElement = html;
+    const card = new FakeElement("div", { id: "card" }, [
+      new FakeElement("ul", { classes: ["list", "primary", "extra"] }, [
+        new FakeElement("li", { text: "first" }),
+        new FakeElement("li", { text: "second" }),
+      ]),
+      new FakeElement("ul", {}),
+    ]);
+    lookup.set("#li-second", card.children[0].children[1]);
+    const payload = describeGrownParentElement("#li-second");
+    assert.equal(payload.found, true, "grow payload reports found");
+    assertParity(payload.element, describeElement(card.children[0]), "grown parent over three-class ul with nth-of-type and ancestor id");
+    pass("describeGrownParentElement output matches describeElement field for field");
+  }
+  {
+    const body = new FakeElement("body");
+    const card = new FakeElement("div", { id: "card", text: "  Hello   world \t again " }, [
+      new FakeElement("p", { id: "para" }),
+    ]);
+    lookup.set("#para", card.children[0]);
+    const payload = describeGrownParentElement("#para");
+    assert.equal(payload.element.selector, "#card", "parent with an id anchors the selector");
+    assert.equal(payload.element.text, "Hello world again", "whitespace collapses to single spaces");
+    assertParity(payload.element, describeElement(card), "parent with an id and collapsed text");
+    const long = new FakeElement("div", { id: "long", text: "word ".repeat(140) }, [
+      new FakeElement("span", { id: "leaf" }),
+    ]);
+    lookup.set("#leaf", long.children[0]);
+    const grown = describeGrownParentElement("#leaf");
+    assert.equal(grown.element.text.length, 500, "text is sliced to 500 characters");
+    assertParity(grown.element, describeElement(long), "500-character text slice");
+    pass("describeGrownParentElement collapses and slices text like describeElement");
+  }
+  {
+    const chain = [new FakeElement("div", { id: "depth-root" })];
+    for (let i = 1; i <= 20; i++)
+      chain.push(new FakeElement("div", {}, []));
+    for (let i = 0; i < 20; i++)
+      chain[i + 1].parentElement = chain[i];
+    lookup.set("#depth-leaf", chain[20]);
+    const payload = describeGrownParentElement("#depth-leaf");
+    const expected = describeElement(chain[19]);
+    assertParity(payload.element, expected, "deep domPath");
+    const segments = payload.element.domPath.split(" > ");
+    assert.equal(segments[0], "…", "deep domPath starts with the ellipsis");
+    assert.equal(segments.length, 17, "domPath keeps 16 segments after the ellipsis");
+    pass("describeGrownParentElement caps domPath at sixteen segments with the ellipsis");
+  }
+  {
+    const html = new FakeElement("html");
+    const body = new FakeElement("body");
+    body.parentElement = html;
+    pageSandbox.document.documentElement = html;
+    lookup.set("#top-body", body);
+    const payload = describeGrownParentElement("#top-body");
+    assert.deepEqual(JSON.parse(JSON.stringify(payload)), { found: false, boundary: true }, "child of documentElement reports the boundary");
+    lookup.set("#missing", null);
+    const missed = describeGrownParentElement("#missing");
+    assert.deepEqual(JSON.parse(JSON.stringify(missed)), { found: false }, "unknown selector reports the miss");
+    pass("describeGrownParentElement reports the boundary and the miss without throwing");
+  }
+}
+
 console.log(`\nAll selection hierarchy proofs passed: selector and DOM path behave as designed.`);

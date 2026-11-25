@@ -87,20 +87,31 @@
     },
     update_queue_element: (message) => {
       const entry = (fakeState.queue || []).find((q) => q.id === message?.id);
-      if (entry?.element) {
+      if (!entry?.element)
+        return { ok: true, moved: false };
+      if (message?.direction === "shrink") {
+        if (Array.isArray(entry.elementStack) && entry.elementStack.length) {
+          entry.element = entry.elementStack.pop();
+        } else {
+          const shortened = String(entry.element.selector || "").split(" > ").slice(0, -1).join(" > ");
+          if (!shortened)
+            return { ok: true, moved: false };
+          entry.element = { ...entry.element, selector: shortened };
+        }
+      } else {
+        entry.elementStack = [...(entry.elementStack || []), entry.element];
         entry.element = {
           ...entry.element,
           selector: `${entry.element.selector || "#x"} > div`,
           tag: "div"
         };
-        return {
-          ok: true,
-          moved: true,
-          element: entry.element,
-          previewUrl: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='44'%3E%3Crect width='180' height='44' fill='%23262626'/%3E%3Ctext x='90' y='27' fill='white' text-anchor='middle'%3ERe-cropped%3C/text%3E%3C/svg%3E"
-        };
       }
-      return { ok: true, moved: false };
+      return {
+        ok: true,
+        moved: true,
+        element: entry.element,
+        previewUrl: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='44'%3E%3Crect width='180' height='44' fill='%23262626'/%3E%3Ctext x='90' y='27' fill='white' text-anchor='middle'%3ERe-cropped%3C/text%3E%3C/svg%3E"
+      };
     },
     queue_shots: () => ({
       ok: true,
@@ -128,7 +139,19 @@
             targetMode: "main",
             comment: "The pricing card jumps when the billing toggle switches. Keep the height fixed so the CTA doesn't move.",
             tag: "section",
-            selector: "#pricing .pricing-grid"
+            selector: "#pricing .pricing-grid",
+            element: {
+              selector: "#pricing .pricing-grid",
+              domPath: "html > body > main > section",
+              tag: "section",
+              role: "region",
+              text: "Pricing",
+              ariaLabel: "Pricing",
+              id: "pricing",
+              className: "pricing-grid",
+              rect: { x: 24, y: 120, width: 292, height: 220 }
+            },
+            elementStack: []
           },
           {
             id: "dev-queue-2",
@@ -136,7 +159,19 @@
             targetMode: "fork",
             comment: "This CTA reads 'Start free trial' but goes to a signup form asking for a card. Either rename it or link it to the email-only signup.",
             tag: "button",
-            selector: "#pricing .cta-primary"
+            selector: "#pricing .cta-primary",
+            element: {
+              selector: "#pricing .cta-primary",
+              domPath: "html > body > main > section > button",
+              tag: "button",
+              role: "button",
+              text: "Start free trial",
+              ariaLabel: "Start free trial",
+              id: null,
+              className: "cta-primary",
+              rect: { x: 40, y: 360, width: 180, height: 44 }
+            },
+            elementStack: []
           },
           {
             id: "dev-queue-3",
@@ -144,7 +179,19 @@
             targetMode: "subagent",
             comment: "Contrast on the footnote text is too low against the gray background - hard to read on an outdoor screen.",
             tag: "p",
-            selector: "#pricing .footnote"
+            selector: "#pricing .footnote",
+            element: {
+              selector: "#pricing .footnote",
+              domPath: "html > body > main > section > p",
+              tag: "p",
+              role: "",
+              text: "Footnote",
+              ariaLabel: null,
+              id: null,
+              className: "footnote",
+              rect: { x: 40, y: 420, width: 292, height: 32 }
+            },
+            elementStack: []
           }
         ];
         fakeState.selection = {
@@ -183,11 +230,25 @@
     selection_navigate: () => ({ ok: true, moved: true }),
     panel_submit_annotation: (message) => {
       if (message?.comment) {
+        const picked = fakeState.selection?.element || null;
+        const bounds = picked?.bounds || picked?.rect || { x: 24, y: 24, width: 180, height: 44 };
         fakeState.queue.push({
           id: `dev-queue-${seq++}`,
           comment: message.comment,
-          tag: fakeState.selection?.element?.tag || "",
-          selector: fakeState.selection?.element?.selector || ""
+          tag: picked?.tag || "",
+          selector: picked?.selector || "",
+          element: picked ? {
+            selector: picked.selector || "",
+            domPath: picked.domPath || "",
+            tag: picked.tag || "",
+            role: picked.role || "",
+            text: picked.text || "",
+            ariaLabel: picked.ariaLabel ?? null,
+            id: picked.id ?? null,
+            className: picked.className || "",
+            rect: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+          } : null,
+          elementStack: []
         });
         fakeState.selection = null;
       }
