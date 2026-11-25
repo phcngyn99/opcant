@@ -348,3 +348,20 @@ On `save()` failure, mirror `add()`'s rollback (restore prior element/stack, ret
 - [ ] `selection_pick` reposition guard still admits region re-drag exactly as before
 - [ ] Dev preview still works (`sidepanel.html` with stubs)
 - [ ] README + MEMORY.md updated, version bumped
+
+---
+
+## Final review addenda
+
+- To-do rows have no expand/collapse mechanism, so the queued re-crop
+  controls render on every element-pick row rather than only when the row is
+  expanded. Intended deviation from the "visible only when expanded" wording.
+- The origin guard treats two `null` origins (non-http(s) URLs) as a match
+  only when the raw URL strings are identical; otherwise the re-crop is
+  rejected, so `file://`/`chrome://` navigations cannot pass a vacuous
+  `null !== null` comparison.
+- `recropQueueElement` re-verifies `tab.active` and the page origin after
+  capture and before any write, mirroring `captureSelection`'s post-capture
+  check, and fails the message when `replaceElement` reports the entry was
+  removed mid-flight (an overwritten byte row is an orphan until the startup
+  sweep, which is the designed backstop).

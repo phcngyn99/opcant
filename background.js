@@ -1424,9 +1424,9 @@ async function recropQueueElement(tab, message) {
   const entry = annotationQueues.list(scope).find((item) => item.id === message.id);
   if (!entry)
     throw new Error("This annotation is no longer in the queue.");
-  if (!entry.element || isAreaTag(entry.element.tag))
+  if (!entry.element || isAreaTag(entry.element.tag) || !entry.hasScreenshot)
     throw new Error("Only element picks can be re-cropped.");
-  if (toUrlOrigin(entry.page?.url) !== toUrlOrigin(tab.url))
+  if (!samePageOrigin(entry.page?.url, tab.url))
     throw new Error("The page has changed since the annotation was added.");
   const previousStack = Array.isArray(entry.elementStack) ? entry.elementStack : [];
   let info;
@@ -1456,10 +1456,12 @@ async function recropQueueElement(tab, message) {
   const shot = await captureVisibleTabWithTimeout(tab.windowId);
   const dataUrl = await cropScreenshot(tab.id, shot, info.rect, entry.viewport) || shot;
   const current = await chrome.tabs.get(tab.id);
-  if (!current?.active || toUrlOrigin(entry.page?.url) !== toUrlOrigin(current.url))
+  if (!current?.active || !samePageOrigin(entry.page?.url, current.url))
     throw new Error("The page has changed since the annotation was added.");
   await doneReplayStore.saveQueued(scope, entry.id, dataUrl);
-  await annotationQueues.replaceElement(scope, entry.id, { element: info, elementStack: nextStack });
+  const saved = await annotationQueues.replaceElement(scope, entry.id, { element: info, elementStack: nextStack });
+  if (!saved)
+    throw new Error("This annotation is no longer in the queue.");
   return { ok: true, moved: true, element: info, previewUrl: dataUrl };
 }
 async function submitPanelAnnotation(tabId, message) {
@@ -2425,6 +2427,13 @@ function toUrlOrigin(url) {
   } catch {
     return null;
   }
+}
+function samePageOrigin(urlA, urlB) {
+  const originA = toUrlOrigin(urlA);
+  const originB = toUrlOrigin(urlB);
+  if (originA === null || originB === null)
+    return typeof urlA === "string" && typeof urlB === "string" && urlA === urlB;
+  return originA === originB;
 }
 function describeGrownParentElement(selector) {
   const ROLE_BY_TAG = { A: "link", BUTTON: "button", INPUT: "textbox", SELECT: "combobox", TEXTAREA: "textbox" };

@@ -390,14 +390,17 @@ async function reselectElement() {
 async function navigateSelection(direction) {
   if (state.pending)
     return;
+  state.pending = true;
+  render();
   try {
     const response = await sendPanelMessage({ type: "selection_navigate", direction });
-    if (!response?.ok) {
+    if (!response?.ok)
       toast("error", response?.error || "Selection is not active on the page.");
-      return;
-    }
   } catch (error) {
     toast("error", error?.message || "Selection is not active on the page.");
+  } finally {
+    state.pending = false;
+    render();
   }
 }
 

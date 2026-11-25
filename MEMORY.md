@@ -462,8 +462,8 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   Re-crop re-locates with `document.querySelector(selector)` with an origin
   guard before AND after capture; if the page has changed, the entry is left
   untouched.
-- Capture writes are bytes-first: screenshot bytes overwrite only after the
-  metadata is committed.
+- Capture writes are bytes-first: screenshot bytes are written before the
+  entry metadata is committed.
 - `describeGrownParentElement` is a third serialized copy of the describe
   logic; structural parity tests keep it in sync with the originals.
 

@@ -122,6 +122,8 @@ const chromeStub = {
       const next = scriptBehaviors.length ? scriptBehaviors.shift() : null;
       if (!next)
         return [];
+      if (typeof next === "function")
+        return await next(options);
       if (next.crop)
         return [{ result: next.crop }];
       if (next.describe)
@@ -1242,6 +1244,30 @@ async function flush() {
     /The page has changed since the annotation was added\./,
     "40: shrink is guarded by the same origin check"
   );
+  const fileId = await seedEntry(tab, "local file", {
+    page: { url: "file:///a.html", title: "Local" },
+    element: { selector: "#x", tag: "span" },
+  });
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: fileId, direction: "grow" },
+      { id: tab, url: "file:///b.html", windowId: 7 },
+      {}
+    ),
+    /The page has changed since the annotation was added\./,
+    "40: two different file:// URLs are a mismatch (null origins are not both-pass)"
+  );
+  setTab(tab, "file:///a.html");
+  setScriptBehaviors([
+    { describe: { found: true, element: { selector: "#card", tag: "div", rect: { x: 0, y: 0, width: 4, height: 4 } } } },
+    { crop: "data:image/png;base64,FILE" },
+  ]);
+  const fileOk = await sandbox.runMessageAction(
+    { type: "update_queue_element", id: fileId, direction: "grow" },
+    { id: tab, url: "file:///a.html", windowId: 7 },
+    {}
+  );
+  assert.equal(fileOk.moved, true, "40: identical file:// URL strings match and the move proceeds");
   console.log("PASS 40: origin mismatch guards both directions and leaves the entry untouched");
 }
 
@@ -1355,6 +1381,56 @@ async function flush() {
   assert.equal(entry.element.selector, "#a", "44: guard rejections left the element alone");
   assert.deepEqual(entry.elementStack, seedStack, "44: guard rejections left the stack alone");
   console.log("PASS 44: replaceElement rolls back on save failure and rejects malformed patches");
+}
+
+{
+  const tab = 154;
+  setClaim(tab, "sess-recrop-nobytes");
+  const entryId = await seedEntry(tab, "no screenshot", {
+    element: { selector: "#x", tag: "span" },
+    screenshot: undefined,
+  });
+  setTab(tab, "https://example.com/page");
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "grow" },
+      { id: tab, url: "https://example.com/page", windowId: 7 },
+      {}
+    ),
+    /Only element picks can be re-cropped\./,
+    "45: metadata-only entries cannot be re-cropped"
+  );
+  assert.equal(
+    fakeIndexedDB.rows.has(JSON.stringify([scopeOf(tab), "queued", entryId])),
+    false,
+    "45: no byte row was created for the metadata-only entry"
+  );
+  console.log("PASS 45: entries without screenshot bytes are rejected before any write");
+}
+
+{
+  const tab = 156;
+  setClaim(tab, "sess-recrop-removed");
+  const entryId = await seedEntry(tab, "removed mid-flight");
+  setTab(tab, "https://example.com/page");
+  setScriptBehaviors([
+    { describe: { found: true, element: { selector: "#card", tag: "div", rect: { x: 0, y: 0, width: 4, height: 4 } } } },
+    () => {
+      annotationQueues.remove(scopeOf(tab), entryId);
+      return [{ result: "data:image/png;base64,LATE" }];
+    },
+  ]);
+  await assert.rejects(
+    sandbox.runMessageAction(
+      { type: "update_queue_element", id: entryId, direction: "grow" },
+      { id: tab, url: "https://example.com/page", windowId: 7 },
+      {}
+    ),
+    /This annotation is no longer in the queue\./,
+    "46: entry removed mid-flight reports the failure instead of a move"
+  );
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 0, "46: the removed entry stays removed");
+  console.log("PASS 46: replaceElement returning false fails the message instead of reporting a move");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
