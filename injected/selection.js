@@ -856,10 +856,8 @@
       : isArea
         ? "Area"
         : (element.tag || "element");
-    const kind = element.role && element.role !== element.tag ? element.role : "";
-    const name = element.ariaLabel?.trim() || element.text;
-    targetLabel.textContent = name ? name.slice(0, 100) : label;
-    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : name ? kind || label : kind;
+    targetLabel.textContent = label;
+    targetType.textContent = isArea ? `${element.rect.width} × ${element.rect.height}` : "";
     target.title = element.selector || label;
     placeComposer();
     syncAddControls();
