@@ -87,7 +87,7 @@ Menus and controls:
 - **Done** holds a sent batch after every target chat reports completion. Use
   the pencil to edit one prompt, then the small **Resend** button under the
   prompt field sends it with its original screenshot. The main **Send** button
-  always acts on the queue. **Esc** or **Cancel** closes the edit.
+  always acts on the queue. **Esc** or the card’s **×** cancels editing. Outside edit mode, **×** clears the Done record.
 - While a pick target is locked, `Alt+↑` grows the selection to the parent
   element and `Alt+↓` shrinks back down the visited chain.
 - Sending waits while the target chat is busy or has an unfinished batch.

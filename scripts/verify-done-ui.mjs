@@ -15,7 +15,9 @@ assert.ok(panel.includes('"aria-label": editing ? "Cancel prompt edit"'), "Done 
 assert.ok(panel.includes('text: state.doneBusy ? "Resending…" : "Resend"'), "editor exposes a Resend action");
 assert.ok(panel.includes("editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], \"Enlarge original screenshot\") : null") && panel.includes("editing\n            ? h(\"textarea\"") && panel.includes(": null,\n          editing && state.doneShotErrors[key]"), "Done card hides duplicate prompt details until editing");
 assert.match(panel, /const scrollTop = document\.scrollingElement\?\.scrollTop[\s\S]*?app\.replaceChildren\(ui\)[\s\S]*?document\.scrollingElement\.scrollTop = scrollTop/, "panel rerenders preserve scroll position during section toggles");
-assert.ok(panelCss.includes(".send-bar .btn") && panel.includes('className: "btn full send"'), "Done resend spans the panel width");
+assert.ok(panel.includes('className: "btn full done-resend"') && panelCss.includes(".done-detail .done-resend { grid-column: 1 / -1; }"), "Done resend spans the card width");
+assert.ok(panel.includes("editing ? cancelDoneEdit() : clearHistoryAttempt(attempt)"), "Done dismissal cancels editing or clears the record");
+assert.ok(panel.includes("!editing && snapshots.length ? doneEditButton"), "the Done pencil hides while editing");
 assert.match(panelCss, /html\s*\{[^}]*scrollbar-gutter:\s*stable;/, "section toggles keep viewport width stable when scrollbar state changes");
 assert.match(composer, /<button type="button" class="add-mode-toggle"[^>]*>\s*<span class="add-mode-label">Main<\/span>\s*\$\{glyph\("m6 9 6 6 6-6"\)\}/, "selected mode and chevron share the dropdown button");
 assert.match(composer, /const MODE_LABEL = \{ main: "Main", subagent: "Sub" \}/, "both mode labels use full names");
