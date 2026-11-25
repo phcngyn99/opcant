@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.13.8**.
+Current extension version: **1.13.9**.
 
 In the Pick composer, use the Up and Down buttons to select the parent or a child.
 
