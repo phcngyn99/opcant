@@ -89,7 +89,7 @@ Menus and controls:
   prompt field sends it with its original screenshot. The main **Send** button
   always acts on the queue. **Esc** or the card’s **×** cancels editing. Outside edit mode, **×** clears the Done record.
 - While a pick target is locked, `Alt+↑` grows the selection to the parent
-  element and `Alt+↓` shrinks back down the visited chain.
+  element and `Alt+↓` selects the previous child or the first child.
 - Send delivers available Main and Sub groups independently. Notes waiting
   on a busy target retry automatically while the connected panel is open.
 - The panel and page controls use dark mode.

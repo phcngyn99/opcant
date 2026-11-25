@@ -6,7 +6,9 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.13.7**.
+Current extension version: **1.13.8**.
+
+In the Pick composer, use the Up and Down buttons to select the parent or a child.
 
 Send delivers available Main and Sub groups independently. Notes for a busy
 target stay queued and retry automatically while the connected panel is open.
