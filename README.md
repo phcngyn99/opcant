@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.10.0**.
+Current extension version: **1.11.0**.
 
 After picking a target, expand **Pick details** for the page URL, selector, DOM
 path, role, text, and viewport bounds when available.
@@ -16,7 +16,8 @@ For an element pick, the plus button opens its descendant tree. Type `@` and an 
 tree. Choose a row or click the element on the page to insert a selector
 relative to the original pick. The composer shows compact pills such as
 `@button-2` and sends the full selector with the note. Hover over a pill to highlight
-the element and its branch in the tree.
+the element and show its selector and size. Open **CSS** to inspect computed
+styles for the picked element or a row selected while browsing the tree.
 
 ## Install
 
