@@ -157,7 +157,7 @@
         font: var(--font-size-sm)/1.5 var(--font-family-body);
       }
       form {
-        width: min(440px, calc(100vw - 2 * var(--spacing-3)));
+        width: min(520px, calc(100vw - 2 * var(--spacing-3)));
         max-width: calc(100vw - 2 * var(--spacing-3));
         max-height: calc(100dvh - 2 * var(--spacing-3));
         overflow: auto;
@@ -182,8 +182,8 @@
         width: 28px;
         padding: 0;
       }
-      .element-toggle svg { width: 14px; height: 14px; transform: rotate(-90deg); }
-      .element-toggle[aria-expanded="true"] svg { transform: none; }
+      .element-toggle svg { width: 14px; height: 14px; }
+      .element-toggle[aria-expanded="true"] .expand-stroke { display: none; }
       .element-list {
         max-height: min(24dvh, 10rem);
         overflow: auto;
@@ -218,12 +218,18 @@
         background: currentColor;
         opacity: 0.6;
       }
+      .element-list button[data-branch] {
+        background-image: linear-gradient(var(--color-text-secondary), var(--color-text-secondary));
+        background-size: 1px var(--spacing-2);
+        background-position: calc(var(--spacing-2) + var(--spacing-2) / 2 + var(--depth) * var(--spacing-3)) center;
+        background-repeat: no-repeat;
+      }
       .element-list button:hover, .element-list button:focus-visible {
-        background: var(--color-background-surface);
+        background-color: var(--color-background-surface);
       }
       .element-list button[data-ancestor] { color: var(--color-text-orange); }
       .element-list button[data-current] {
-        background: var(--color-background-orange);
+        background-color: var(--color-background-orange);
         box-shadow: inset 0 0 0 1px var(--color-icon-orange);
       }
       .element-list button:focus-visible { outline-offset: -2px; }
@@ -264,6 +270,28 @@
         padding: var(--spacing-2) var(--spacing-3);
         border-radius: var(--radius-element);
         background: var(--color-background-muted);
+      }
+      .note-field { position: relative; }
+      .mention-layer {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        border-radius: var(--radius-element);
+        pointer-events: none;
+      }
+      .mention-mirror {
+        position: absolute;
+        box-sizing: border-box;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+        color: transparent;
+      }
+      .mention-mirror mark {
+        color: inherit;
+        background: color-mix(in srgb, var(--color-background-orange) 30%, transparent);
+        border-radius: var(--radius-inner);
+        box-shadow: 0 0 0 1px var(--color-icon-orange);
+        box-decoration-break: clone;
       }
       textarea::placeholder { color: var(--color-text-secondary); }
       textarea:focus-visible {
@@ -458,11 +486,14 @@
             <span class="target-label"></span>
             <span class="target-type"></span>
           </div>
-          <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden>${glyph("m6 9 6 6 6-6")}</button>
+          <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/><path class="expand-stroke" d="M12 5v14"/></svg></button>
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         </div>
         <div class="element-list" id="opc-element-list" role="group" aria-label="Selected element descendants" hidden></div>
-        <textarea rows="4" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
+        <div class="note-field">
+          <textarea rows="4" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
+          <div class="mention-layer" aria-hidden="true"><div class="mention-mirror"></div></div>
+        </div>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <div class="add-split is-disabled" data-mode="main">
@@ -515,6 +546,8 @@
   const elementToggle = ui.querySelector(".element-toggle");
   const elementList = ui.querySelector(".element-list");
   const comment = ui.querySelector("textarea");
+  const mentionMirror = ui.querySelector(".mention-mirror");
+  const mentionReferences = new Map();
   const cancel = ui.querySelector(".cancel");
   const add = ui.querySelector("[type=submit]");
   const addSplit = ui.querySelector(".add-split");
@@ -766,7 +799,7 @@
   let mentionMatches = [];
   let treeOpen = false;
   let hoveredMention = null;
-  let mentionMirror = null;
+
   let pointer = null;
   let pick = null;
   let saving = false;
@@ -850,6 +883,7 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = child.localName;
+      button.toggleAttribute("data-branch", child.childElementCount > 0);
       button.style.setProperty("--depth", depth);
       button.addEventListener("click", () => insertMention(child));
       button.addEventListener("pointerenter", () => previewTreeRow(child));
@@ -925,51 +959,67 @@
     }
     markMentionBranch(element);
   }
-  function mentionAtPoint(event) {
-    if (!pickedElement?.isConnected || saving || mention || !comment.value.includes("@<"))
-      return null;
-    const mentions = [...comment.value.matchAll(/@<(:scope(?: > (?:\\.|[^\\>:\n])+?:nth-of-type\([1-9]\d*\))*)>/g)];
-    if (!mentions.length)
-      return null;
-    if (!mentionMirror) {
-      mentionMirror = document.createElement("div");
-      Object.assign(mentionMirror.style, {
-        position: "fixed",
-        visibility: "hidden",
-        pointerEvents: "none",
-        boxSizing: "border-box",
-        whiteSpace: "pre-wrap",
-        overflowWrap: "break-word",
-        border: "0",
-        margin: "0"
-      });
-      themeRoot.appendChild(mentionMirror);
-    }
-    const rect = comment.getBoundingClientRect();
+  const mentionToken = /(^|[\s([{])(@[a-z][a-z0-9-]*)(?![\w-])/g;
+  function renderMentionPills() {
+    mentionMirror.replaceChildren();
+    if (!mentionReferences.size)
+      return;
     const style = getComputedStyle(comment);
     for (const property of ["font", "lineHeight", "letterSpacing", "wordSpacing", "tabSize", "textIndent", "textAlign", "direction", "padding"])
       mentionMirror.style[property] = style[property];
     Object.assign(mentionMirror.style, {
-      left: `${rect.left + comment.clientLeft - comment.scrollLeft}px`,
-      top: `${rect.top + comment.clientTop - comment.scrollTop}px`,
+      left: `${comment.clientLeft - comment.scrollLeft}px`,
+      top: `${comment.clientTop - comment.scrollTop}px`,
       width: `${comment.clientWidth}px`
     });
-    mentionMirror.textContent = comment.value;
-    const range = document.createRange();
-    for (const match of mentions) {
-      range.setStart(mentionMirror.firstChild, match.index);
-      range.setEnd(mentionMirror.firstChild, match.index + match[0].length);
-      if (!Array.from(range.getClientRects()).some((line) =>
+    let offset = 0;
+    for (const match of comment.value.matchAll(mentionToken)) {
+      const token = match[2];
+      if (!mentionReferences.has(token))
+        continue;
+      const start = match.index + match[1].length;
+      mentionMirror.append(comment.value.slice(offset, start));
+      const pill = document.createElement("mark");
+      pill.dataset.token = token;
+      pill.textContent = token;
+      mentionMirror.append(pill);
+      offset = start + token.length;
+    }
+    mentionMirror.append(comment.value.slice(offset));
+  }
+  function mentionAtPoint(event) {
+    if (!pickedElement?.isConnected || saving || mention)
+      return null;
+    for (const pill of mentionMirror.querySelectorAll("mark")) {
+      if (!Array.from(pill.getClientRects()).some((line) =>
         event.clientX >= line.left && event.clientX < line.right &&
         event.clientY >= line.top && event.clientY < line.bottom))
         continue;
-      try {
-        return match[1] === ":scope" ? pickedElement : pickedElement.querySelector(match[1]);
-      } catch {
-        return null;
-      }
+      const { element } = mentionReferences.get(pill.dataset.token);
+      return pickedElement.contains(element) ? element : null;
     }
     return null;
+  }
+  function mentionLabel(element, typedToken) {
+    for (const [token, reference] of mentionReferences) {
+      if (reference.element === element)
+        return token;
+    }
+    const base = `@${element.localName.toLowerCase().replace(/[^a-z0-9-]/g, "-")}`;
+    let token = base;
+    for (let index = 2; mentionReferences.has(token) || (token !== typedToken && comment.value.includes(token)); index++)
+      token = `${base}-${index}`;
+    mentionReferences.set(token, { element, selector: relativeSelector(element) });
+    return token;
+  }
+  function serializeNote() {
+    return comment.value.replace(mentionToken, (match, prefix, token) => {
+      const reference = mentionReferences.get(token);
+      if (!reference)
+        return match;
+      const selector = pickedElement?.contains(reference.element) ? relativeSelector(reference.element) : reference.selector;
+      return `${prefix}@<${selector}>`;
+    });
   }
   function previewMention(element) {
     highlight(element && pickedElement?.contains(element) ? element.getBoundingClientRect() : lockedRect);
@@ -979,11 +1029,14 @@
       return;
     const range = mention || { start: comment.selectionStart, end: comment.selectionEnd };
     const prefix = range.start && !/\s/.test(comment.value[range.start - 1]) && !mention ? " " : "";
-    comment.setRangeText(`${prefix}@<${relativeSelector(element)}> `, range.start, range.end, "end");
+    const typedToken = mention ? comment.value.slice(range.start, range.end) : "";
+    const token = mentionLabel(element, typedToken);
+    comment.setRangeText(`${prefix}${token} `, range.start, range.end, "end");
     mention = null;
     previewMention(null);
     setTreeOpen(false);
     syncAddControls();
+    renderMentionPills();
     comment.focus({ preventScroll: true });
   }
   function onPointerDown(event) {
@@ -1157,6 +1210,8 @@
     setTreeOpen(false);
     pick = null;
     comment.value = "";
+    mentionReferences.clear();
+    renderMentionPills();
     showError("");
     syncAddControls();
     resetTargetMode();
@@ -1203,7 +1258,7 @@
         throw new Error(selected?.error || "Could not select this target.");
       const response = await runtimeSend({
         type: "panel_submit_annotation",
-        comment: comment.value,
+        comment: serializeNote(),
         targetMode: currentTargetMode()
       });
       if (!response?.ok)
@@ -1306,6 +1361,7 @@
     document.removeEventListener("focusin", onFocus, true);
     window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", placeComposer);
+    mentionResizeObserver.disconnect();
     window.removeEventListener("unhandledrejection", swallowInvalidated);
     window.removeEventListener("error", swallowInvalidated, true);
     try {
@@ -1386,12 +1442,16 @@
   }
   comment.addEventListener("pointermove", (event) => showMentionHover(mentionAtPoint(event)));
   comment.addEventListener("pointerleave", () => showMentionHover(null));
-  comment.addEventListener("scroll", () => showMentionHover(null));
+  comment.addEventListener("scroll", () => {
+    showMentionHover(null);
+    renderMentionPills();
+  });
   comment.addEventListener("input", () => {
     showMentionHover(null);
     updateMention();
     syncAddControls();
     placeComposer();
+    renderMentionPills();
   });
   comment.addEventListener("click", updateMention);
   comment.addEventListener("keyup", (event) => {
@@ -1416,6 +1476,8 @@
     }
     composer.requestSubmit();
   });
+  const mentionResizeObserver = new ResizeObserver(renderMentionPills);
+  mentionResizeObserver.observe(comment);
   try {
     chrome.runtime.onMessage.addListener(onMessage);
   } catch {

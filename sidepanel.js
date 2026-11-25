@@ -171,9 +171,6 @@ async function sendPanelMessage(payload) {
 }
 
 async function ensureOriginAccess() {
-  const granted = await chrome.permissions.contains({ origins: ["<all_urls>"] });
-  if (granted)
-    return;
   const requested = await chrome.permissions.request({ origins: ["<all_urls>"] });
   if (!requested)
     throw new Error("Site access was denied. The extension needs access to pages to select elements and capture screenshots.");
@@ -342,13 +339,17 @@ async function disconnectTab() {
   }
 }
 
+async function startAnnotationOnTab(tabId) {
+  const response = await chrome.runtime.sendMessage({ type: "panel_start_annotation", tabId });
+  if (!response?.ok)
+    throw new Error(response?.error || "Failed to start selection");
+}
+
 async function startAnnotation() {
   try {
-    const tab = await currentTab();
     await ensureOriginAccess();
-    const response = await chrome.runtime.sendMessage({ type: "panel_start_annotation", tabId: tab?.id });
-    if (!response?.ok)
-      toast("error", response?.error || "Failed to start selection");
+    const tab = await currentTab();
+    await startAnnotationOnTab(tab?.id);
   } catch (error) {
     toast("error", error?.message || String(error));
   }
