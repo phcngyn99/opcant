@@ -810,6 +810,18 @@
       }
     };
   }
+  function growSelection(node, stack) {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE)
+      return null;
+    const parent = node.parentElement;
+    if (!parent || parent === node.ownerDocument?.documentElement)
+      return null;
+    stack.push(node);
+    return parent;
+  }
+  function shrinkSelection(stack) {
+    return stack.length ? stack.pop() : null;
+  }
   function describeViewport() {
     return {
       width: window.innerWidth,

@@ -21,6 +21,7 @@ class FakeElement {
     this.text = options.text || "";
     this.rect = options.rect || { left: 1.4, top: 2.6, width: 30.5, height: 20.5 };
     this.parentElement = null;
+    this.ownerDocument = null;
     this.children = children;
     for (const child of children)
       child.parentElement = this;
@@ -52,9 +53,11 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(block, sandbox, { filename: "selection.js [hierarchy block]" });
-const { buildSelector, describeElement } = sandbox;
+const { buildSelector, describeElement, growSelection, shrinkSelection } = sandbox;
 assert.equal(typeof buildSelector, "function", "buildSelector extracted");
 assert.equal(typeof describeElement, "function", "describeElement extracted");
+assert.equal(typeof growSelection, "function", "growSelection extracted");
+assert.equal(typeof shrinkSelection, "function", "shrinkSelection extracted");
 
 let passCount = 0;
 function pass(name) {
@@ -154,6 +157,50 @@ function pass(name) {
   const select = describeElement(new FakeElement("select"));
   assert.equal(select.role, "combobox", "select maps to combobox");
   pass("textbox and combobox role mappings");
+}
+{
+  const html = new FakeElement("html", {});
+  const grand = new FakeElement("div", { id: "card" }, [
+    new FakeElement("ul", {}, [new FakeElement("li", { text: "item" })]),
+  ]);
+  grand.ownerDocument = { documentElement: html };
+  html.ownerDocument = { documentElement: html };
+  const ul = grand.children[0];
+  const li = ul.children[0];
+  li.ownerDocument = { documentElement: html };
+  const stack = [];
+  let grown = growSelection(li, stack);
+  assert.equal(grown, ul, "grow returns the immediate parent");
+  assert.equal(stack.length, 1, "grow pushes the previous root");
+  grown = growSelection(grown, stack);
+  assert.equal(grown, grand, "grow climbs again to the next parent");
+  assert.equal(stack.length, 2, "each grow pushes the previous root");
+  assert.equal(shrinkSelection(stack), ul, "shrink pops back one level");
+  assert.equal(shrinkSelection(stack), li, "shrink pops back to the original");
+  assert.equal(shrinkSelection(stack), null, "shrinking below the original is a no-op (null)");
+  const emptyStack = [];
+  assert.equal(growSelection(html, emptyStack), null, "growing at documentElement is a no-op");
+  assert.equal(emptyStack.length, 0, "no-op grow does not push the ceiling onto the stack");
+  pass("grow climbs to the parent and shrink restores the original root");
+}
+{
+  const stack = [];
+  assert.equal(growSelection(null, stack), null, "growing a null node is null");
+  assert.equal(stack.length, 0, "growing a null node does not touch the stack");
+  pass("growing a null node is a no-op");
+}
+{
+  const orphan = new FakeElement("div", { id: "orphan" });
+  const stack = [];
+  assert.equal(growSelection(orphan, stack), null, "a node without a parentElement grows to null");
+  assert.equal(stack.length, 0, "growing a parentless node does not touch the stack");
+  pass("growing a node with no parentElement is a no-op");
+}
+{
+  const stack = [];
+  assert.equal(shrinkSelection(stack), null, "shrinking an empty stack is null");
+  assert.equal(shrinkSelection(stack), null, "shrinking an empty stack stays null");
+  pass("shrink on an empty stack is an idempotent no-op");
 }
 
 console.log(`\nAll selection hierarchy proofs passed: selector and DOM path behave as designed.`);
