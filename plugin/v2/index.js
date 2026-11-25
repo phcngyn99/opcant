@@ -113,6 +113,7 @@ function annotationPrompt(annotation) {
     element.tag === "viewport" ? "Full viewport:" : isArea ? "Selected viewport area:" : "Selected element:",
     ...(isArea ? [] : [
       `Selector: ${element.selector || ""}`,
+      ...(element.domPath ? [`DOM path: ${element.domPath}`] : []),
       `Tag: ${element.tag || ""}`,
       `Role: ${element.role || ""}`,
       `Text: ${element.text || ""}`,

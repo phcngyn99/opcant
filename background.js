@@ -67,6 +67,7 @@ function toQueueSummary(entry) {
     page: entry?.page ? { url: entry.page.url || "", title: entry.page.title || "" } : null,
     element: element ? {
       selector: element.selector || "",
+      domPath: element.domPath || "",
       tag: element.tag || "",
       role: element.role || "",
       text: typeof element.text === "string" ? element.text : "",
@@ -1813,6 +1814,7 @@ function createAnnotationQueueStore() {
       page: rawPage ? { url: typeof rawPage.url === "string" ? rawPage.url : "", title: typeof rawPage.title === "string" ? rawPage.title : "" } : null,
       element: rawElement ? {
         selector: typeof rawElement.selector === "string" ? rawElement.selector : "",
+        domPath: typeof rawElement.domPath === "string" ? rawElement.domPath : "",
         tag: typeof rawElement.tag === "string" ? rawElement.tag : "",
         role: typeof rawElement.role === "string" ? rawElement.role : "",
         text: typeof rawElement.text === "string" ? rawElement.text : "",
@@ -2710,6 +2712,7 @@ async function runMessageAction(message, tab, sender) {
         phase: selection.phase,
         element: selection.element,
         viewport: selection.viewport,
+        page: selection.page,
         previewUrl: selection.previewUrl
       } : null
     };

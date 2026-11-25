@@ -321,6 +321,17 @@
         cursor: copy;
       }
       .element-info:hover:not(:disabled) { color: var(--ink); }
+      .selection-details { color: var(--ink-2); font-size: var(--font-size-sm); }
+      .selection-details summary { cursor: pointer; }
+      .selection-details dl {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: var(--spacing-1) var(--spacing-2);
+        margin: var(--spacing-2) 0 0;
+      }
+      .selection-details dt { color: var(--ink); }
+      .selection-details dd { margin: 0; overflow-wrap: anywhere; }
+
 
       .queue-item {
         display: grid;
