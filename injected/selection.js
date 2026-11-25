@@ -127,6 +127,15 @@
         flex-wrap: wrap;
         justify-content: center;
       }
+      .toolbar[data-moved] { transform: none; }
+      .toolbar .toolbar-grip {
+        width: 28px;
+        padding: 0;
+        cursor: grab;
+        touch-action: none;
+      }
+      .toolbar[data-dragging] .toolbar-grip { cursor: grabbing; }
+      .toolbar-grip svg { width: 14px; height: 14px; }
       .toolbar button {
         min-height: 36px;
         display: inline-flex;
@@ -182,8 +191,8 @@
         width: 28px;
         padding: 0;
       }
-      .element-toggle svg { width: 14px; height: 14px; }
-      .element-toggle[aria-expanded="true"] .expand-stroke { display: none; }
+      .element-toggle svg { width: 14px; height: 14px; transform: rotate(-90deg); }
+      .element-toggle[aria-expanded="true"] svg { transform: none; }
       .element-list {
         max-height: min(24dvh, 10rem);
         overflow: auto;
@@ -494,6 +503,7 @@
       <div class="surface"></div>
       <div class="outline" hidden></div>
       <div class="toolbar" role="group" aria-label="Capture tools">
+        <button type="button" class="toolbar-grip" aria-label="Move Pick toolbar" title="Drag to move, or use arrow keys">${glyph("M9 5h.1m5.9 0h.1M9 12h.1m5.9 0h.1M9 19h.1m5.9 0h.1")}</button>
         <button type="button" class="element" aria-pressed="true" title="Pick an element">${glyph("m5 3 14 9-7 1-3 7z")}Pick</button>
         <button type="button" class="viewport" title="Capture the visible tab">${glyph("M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4")}Full screen</button>
         <button type="button" class="free" aria-pressed="false" title="Drag to select an area">${glyph("M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3")}Free form</button>
@@ -506,7 +516,7 @@
             <span class="target-label"></span>
             <span class="target-type"></span>
           </div>
-          <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/><path class="expand-stroke" d="M12 5v14"/></svg></button>
+          <button type="button" class="element-toggle" aria-label="Selected element tree" aria-controls="opc-element-list" aria-expanded="false" hidden>${glyph("m6 9 6 6 6-6")}</button>
           <button type="button" class="css-toggle" aria-controls="opc-element-css" aria-expanded="false" title="Show computed CSS" hidden>CSS</button>
           <button type="button" class="cancel" aria-label="Discard draft" title="Discard draft (Esc)">${glyph("m6 6 12 12M18 6 6 18")}</button>
         </div>
@@ -561,6 +571,9 @@
   const surface = ui.querySelector(".surface");
   const box = ui.querySelector(".outline");
   const toolbar = ui.querySelector(".toolbar");
+  const toolbarGrip = ui.querySelector(".toolbar-grip");
+  let toolbarPosition = null;
+  let toolbarDrag = null;
   const composer = ui.querySelector("form");
   const target = ui.querySelector(".target");
   const targetLabel = ui.querySelector(".target-label");
@@ -1265,6 +1278,7 @@
     resetTargetMode();
     composer.hidden = true;
     toolbar.hidden = false;
+    placeToolbar();
     setFree(false);
     box.classList.remove("locked");
     doneButton.focus({ preventScroll: true });
@@ -1414,6 +1428,14 @@
       sendResponse({ ok: true, exited: true });
     }
   }
+  function placeToolbar() {
+    if (!toolbarPosition || toolbar.hidden)
+      return;
+    const gap = 8;
+    toolbar.dataset.moved = "";
+    toolbar.style.left = `${Math.max(gap, Math.min(toolbarPosition.x, innerWidth - toolbar.offsetWidth - gap))}px`;
+    toolbar.style.top = `${Math.max(gap, Math.min(toolbarPosition.y, innerHeight - toolbar.offsetHeight - gap))}px`;
+  }
   function cleanup() {
     if (done)
       return;
@@ -1424,6 +1446,7 @@
     document.removeEventListener("focusin", onFocus, true);
     window.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", placeComposer);
+    window.removeEventListener("resize", placeToolbar);
     mentionResizeObserver.disconnect();
     window.removeEventListener("unhandledrejection", swallowInvalidated);
     window.removeEventListener("error", swallowInvalidated, true);
@@ -1485,6 +1508,33 @@
   elementList.addEventListener("focusout", (event) => {
     if (!elementList.contains(event.relatedTarget))
       previewTreeRow(null);
+  });
+  toolbarGrip.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0)
+      return;
+    const rect = toolbar.getBoundingClientRect();
+    toolbarDrag = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    toolbar.dataset.dragging = "";
+    toolbarGrip.setPointerCapture(event.pointerId);
+  });
+  toolbarGrip.addEventListener("pointermove", (event) => {
+    if (!toolbarDrag || !toolbarGrip.hasPointerCapture(event.pointerId))
+      return;
+    toolbarPosition = { x: event.clientX - toolbarDrag.x, y: event.clientY - toolbarDrag.y };
+    placeToolbar();
+  });
+  toolbarGrip.addEventListener("lostpointercapture", () => {
+    toolbarDrag = null;
+    delete toolbar.dataset.dragging;
+  });
+  toolbarGrip.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
+    if (!step || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    event.preventDefault();
+    const rect = toolbar.getBoundingClientRect();
+    toolbarPosition = { x: rect.left + step[0], y: rect.top + step[1] };
+    placeToolbar();
   });
   composerHeader.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest("button"))
@@ -1558,6 +1608,7 @@
   document.addEventListener("focusin", onFocus, true);
   window.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", placeComposer);
+  window.addEventListener("resize", placeToolbar);
   function mount(css) {
     const theme = new CSSStyleSheet();
     theme.replaceSync(css);
