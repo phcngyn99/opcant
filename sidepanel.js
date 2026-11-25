@@ -1225,7 +1225,7 @@ function historyMarkNode(status, working, badge) {
       ? h("span", { className: "spinner" }, [icon("spinner")])
       : status === "sent"
         ? icon("check")
-        : badge.mark
+        : h("span", { text: badge.mark })
   ]);
 }
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 const panel = fs.readFileSync(new URL("../sidepanel.js", import.meta.url), "utf8");
 const panelCss = fs.readFileSync(new URL("../sidepanel.html", import.meta.url), "utf8");
@@ -26,5 +27,27 @@ assert.match(composer, /\.actions\s*\{[^}]*align-items:\s*center;[^}]*\}/, "comp
 assert.match(composer, /width:\s*min\(520px,\s*calc\(100vw - 2 \* var\(--spacing-3\)\)\)[\s\S]*?max-width:\s*calc\(100vw - 2 \* var\(--spacing-3\)\)/, "composer width stays inside viewport");
 assert.match(composer, /\.add-split\s*\{[^}]*flex:\s*1 1 auto;[^}]*\}/, "split button fills composer actions");
 assert.match(composer, /\.add-split button\[type="submit"\]\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/, "Add fills the space beside the dropdown");
+
+class MockNode {
+  children = [];
+  setAttribute() {}
+  appendChild(child) {
+    assert.ok(child instanceof MockNode, "appendChild requires a DOM node");
+    this.children.push(child);
+  }
+}
+
+const createElement = () => new MockNode();
+const renderMarker = vm.runInNewContext([
+  panel.slice(panel.indexOf("function h("), panel.indexOf("const ICON_PATHS")),
+  panel.slice(panel.indexOf("const ICON_PATHS"), panel.indexOf("const ANIMALS")),
+  panel.slice(panel.indexOf("function historyMarkNode("), panel.indexOf("function historyMetaText(")),
+  "historyMarkNode"
+].join("\n"), { document: { createElement, createElementNS: createElement } });
+
+for (const [status, mark] of [["partial", "~"], ["failed", "!"]]) {
+  const node = renderMarker(status, false, { mark });
+  assert.equal(node.children[0].textContent, mark);
+}
 
 console.log("Done UI assertions passed");
