@@ -21,7 +21,7 @@ assert.match(composer, /<button type="button" class="add-mode-toggle"[^>]*>\s*<s
 assert.match(composer, /const MODE_LABEL = \{ main: "Main", subagent: "Sub" \}/, "both mode labels use full names");
 assert.match(composer, /modeLabel\.textContent = label;/, "mode dropdown label updates when selection changes");
 assert.match(composer, /\.actions\s*\{[^}]*align-items:\s*center;[^}]*\}/, "composer actions align controls");
-assert.match(composer, /width:\s*min\(320px,\s*calc\(100vw - 2 \* var\(--spacing-3\)\)\)[\s\S]*?max-width:\s*calc\(100vw - 2 \* var\(--spacing-3\)\)/, "composer width stays inside viewport");
+assert.match(composer, /width:\s*min\(440px,\s*calc\(100vw - 2 \* var\(--spacing-3\)\)\)[\s\S]*?max-width:\s*calc\(100vw - 2 \* var\(--spacing-3\)\)/, "composer width stays inside viewport");
 assert.match(composer, /\.add-split\s*\{[^}]*flex:\s*1 1 auto;[^}]*\}/, "split button fills composer actions");
 assert.match(composer, /\.add-split button\[type="submit"\]\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/, "Add fills the space beside the dropdown");
 
