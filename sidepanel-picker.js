@@ -25,22 +25,27 @@ async function connectSession(session) {
     return;
   state.connectingId = session.id;
   render();
-  let failed = false;
+  let connected = false;
   try {
-    const response = await sendPanelMessage({ type: "connect_tab_to_session", session });
-    if (!response?.ok) {
-      failed = true;
-      toast("error", response?.error || "Failed to connect");
-    }
+    const access = ensureOriginAccess().then(() => null, (error) => error);
+    const tab = await currentTab();
+    const response = await chrome.runtime.sendMessage({ type: "connect_tab_to_session", session, tabId: tab?.id });
+    if (!response?.ok)
+      throw new Error(response?.error || "Failed to connect");
+    connected = true;
+    const accessError = await access;
+    if (accessError)
+      throw accessError;
+    await startAnnotationOnTab(tab?.id);
   } catch (error) {
-    failed = true;
     toast("error", error?.message || String(error));
+  } finally {
+    state.connectingId = null;
+    if (connected)
+      await refreshState();
+    else
+      await fetchSessions();
   }
-  state.connectingId = null;
-  if (failed)
-    await fetchSessions();
-  else
-    render();
 }
 
 function sortedSessionGroups(sessionList) {
@@ -86,7 +91,7 @@ function sessionRowNode(item, index, linkedId) {
   }, [
     h("button", {
       className: "session-item",
-      attrs: { type: "button", title: "Connect this tab to this chat" },
+      attrs: { type: "button", title: "Connect and start picking" },
       disabled: Boolean(state.connectingId),
       on: { click: () => connectSession(item) }
     }, [
