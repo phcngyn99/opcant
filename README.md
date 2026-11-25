@@ -6,7 +6,11 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.13.9**.
+Current extension version: **1.14.0**.
+
+Press Space in the connected side panel to start Pick. In a note, type `@`
+to mention an element inside the current pick. Type `@@` and click anywhere
+on the page to mention another element while keeping the original selection.
 
 In the Pick composer, use the Up and Down buttons to select the parent or a child.
 

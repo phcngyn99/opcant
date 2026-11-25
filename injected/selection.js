@@ -299,6 +299,7 @@
         background: var(--color-background-muted);
       }
       .note-field { position: relative; }
+      .page-mention-status { color: var(--color-text-secondary); font-size: var(--font-size-sm); margin-block-start: var(--spacing-1); }
       .mention-layer {
         position: absolute;
         inset: 0;
@@ -539,6 +540,7 @@
           <textarea rows="4" aria-label="Annotation comment" placeholder="Add a note…"></textarea>
           <div class="mention-layer" aria-hidden="true"><div class="mention-mirror"></div></div>
         </div>
+        <div class="page-mention-status" role="status" hidden>Click an element on the page</div>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <div class="add-split is-disabled" data-mode="main">
@@ -602,6 +604,7 @@
   let inspectedElement = null;
   const comment = ui.querySelector("textarea");
   const mentionMirror = ui.querySelector(".mention-mirror");
+  const pageMentionStatus = ui.querySelector(".page-mention-status");
   const mentionReferences = new Map();
   const cancel = ui.querySelector(".cancel");
   const add = ui.querySelector("[type=submit]");
@@ -873,9 +876,9 @@
       return pickedElement?.contains(element) ? element : null;
     return element.closest("a[href], button, label, [role=button], [role=link]") || element;
   }
-  function relativeSelector(element) {
+  function relativeSelector(element, anchor = pickedElement, prefix = ":scope") {
     const path = [];
-    for (let node = element; node !== pickedElement; node = node.parentElement) {
+    for (let node = element; node !== anchor; node = node.parentElement) {
       let ordinal = 1;
       for (let peer = node.previousElementSibling; peer; peer = peer.previousElementSibling) {
         if (peer.localName === node.localName)
@@ -883,18 +886,23 @@
       }
       path.unshift(`${cssEscape(node.localName)}:nth-of-type(${ordinal})`);
     }
-    return [":scope", ...path].join(" > ");
+    return [prefix, ...path].join(" > ");
+  }
+  function pageSelector(element) {
+    const root = element.ownerDocument.documentElement;
+    return relativeSelector(element, root, cssEscape(root.localName));
   }
   function readMention() {
     const caret = comment.selectionStart;
     if (!pickedElement || caret !== comment.selectionEnd)
       return null;
-    const match = /(?:^|[\s([{])(@<?([\w#.:-]*))$/.exec(comment.value.slice(0, caret));
-    return match ? { start: caret - match[1].length, end: caret, query: match[2].toLowerCase() } : null;
+    const match = /(?:^|[\s([{])((@{1,2})<?([\w#.:-]*))$/.exec(comment.value.slice(0, caret));
+    return match ? { start: caret - match[1].length, end: caret, page: match[2] === "@@", query: match[3].toLowerCase() } : null;
   }
   function setTreeOpen(open) {
     if (hoveredMention)
       showMentionHover(null);
+    pageMentionStatus.hidden = !mention?.page;
     treeOpen = open && Boolean(pickedElement);
     elementList.hidden = !treeOpen;
     elementToggle.setAttribute("aria-expanded", String(treeOpen));
@@ -916,7 +924,7 @@
         continue;
       appendRow(child);
     }
-    if (hoveredMention && hoveredMention !== pickedElement) {
+    if (hoveredMention && hoveredMention !== pickedElement && pickedElement.contains(hoveredMention)) {
       const missing = [];
       for (let node = hoveredMention; node !== pickedElement && !visited.has(node); node = node.parentElement)
         missing.unshift(node);
@@ -996,12 +1004,13 @@
     if (!element)
       return;
     const rect = comment.getBoundingClientRect();
-    mentionDetail.textContent = `${relativeSelector(element)} · ${Math.round(element.getBoundingClientRect().width)} × ${Math.round(element.getBoundingClientRect().height)}`;
+    const selector = pickedElement?.contains(element) ? relativeSelector(element) : pageSelector(element);
+    mentionDetail.textContent = `${selector} · ${Math.round(element.getBoundingClientRect().width)} × ${Math.round(element.getBoundingClientRect().height)}`;
     mentionDetail.style.left = `${Math.max(12, Math.min(rect.left, innerWidth - mentionDetail.offsetWidth - 12))}px`;
     const below = rect.bottom + 8;
     mentionDetail.style.top = `${below + mentionDetail.offsetHeight <= innerHeight - 12 ? below : Math.max(12, rect.top - mentionDetail.offsetHeight - 8)}px`;
   }
-  const mentionToken = /(^|[\s([{])(@[a-z][a-z0-9-]*)(?![\w-])/g;
+  const mentionToken = /(^|[\s([{])(@{1,2}[a-z][a-z0-9-]*)(?![\w-])/g;
   function renderMentionPills() {
     mentionMirror.replaceChildren();
     if (!mentionReferences.size)
@@ -1038,20 +1047,23 @@
         event.clientY >= line.top && event.clientY < line.bottom))
         continue;
       const { element } = mentionReferences.get(pill.dataset.token);
-      return pickedElement.contains(element) ? element : null;
+      return element.isConnected ? element : null;
     }
     return null;
   }
-  function mentionLabel(element, typedToken) {
+  function mentionLabel(element, start, page) {
     for (const [token, reference] of mentionReferences) {
-      if (reference.element === element)
+      if (reference.element === element && reference.page === page)
         return token;
     }
-    const base = `@${element.localName.toLowerCase().replace(/[^a-z0-9-]/g, "-")}`;
+    const base = `${page ? "@@" : "@"}${element.localName.toLowerCase().replace(/[^a-z0-9-]/g, "-")}`;
+    const used = new Set(Array.from(comment.value.matchAll(mentionToken))
+      .filter((match) => match.index + match[1].length !== start)
+      .map((match) => match[2]));
     let token = base;
-    for (let index = 2; mentionReferences.has(token) || (token !== typedToken && comment.value.includes(token)); index++)
+    for (let index = 2; mentionReferences.has(token) || used.has(token); index++)
       token = `${base}-${index}`;
-    mentionReferences.set(token, { element, selector: relativeSelector(element) });
+    mentionReferences.set(token, { element, page, selector: pageSelector(element) });
     return token;
   }
   function serializeNote() {
@@ -1059,18 +1071,20 @@
       const reference = mentionReferences.get(token);
       if (!reference)
         return match;
-      const selector = pickedElement?.contains(reference.element) ? relativeSelector(reference.element) : reference.selector;
+      const selector = !reference.element.isConnected ? reference.selector
+        : !reference.page && pickedElement?.contains(reference.element) ? relativeSelector(reference.element)
+        : pageSelector(reference.element);
       return `${prefix}@<${selector}>`;
     });
   }
   function previewMention(element) {
-    highlight(element && pickedElement?.contains(element) ? element.getBoundingClientRect() : lockedRect);
+    highlight(element?.isConnected ? element.getBoundingClientRect() : lockedRect);
   }
   function insertMention(element) {
-    if (saving || !mention || !pickedElement?.contains(element))
+    if (saving || !mention || !element?.isConnected || (!mention.page && !pickedElement?.contains(element)))
       return;
     const { start, end } = mention;
-    const token = mentionLabel(element, comment.value.slice(start, end));
+    const token = mentionLabel(element, start, mention.page);
     comment.setRangeText(`${token} `, start, end, "end");
     mention = null;
     previewMention(null);
@@ -1111,7 +1125,7 @@
       return;
     }
     if (mention && !pointer)
-      previewMention(elementAt(event, true));
+      previewMention(elementAt(event, !mention.page));
     else if (!lockedRect && !free)
       highlight(elementAt(event)?.getBoundingClientRect());
   }
@@ -1151,7 +1165,7 @@
     const rect = free ? draggedRect(event) : null;
     resetPointer();
     if (mention) {
-      const element = !moved && elementAt(event, true);
+      const element = !moved && elementAt(event, !mention.page);
       if (element)
         insertMention(element);
       return;
@@ -1383,7 +1397,7 @@
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (treeOpen) {
+      if (treeOpen || mention) {
         mention = null;
         previewMention(null);
         setTreeOpen(false);
@@ -1582,7 +1596,7 @@
     const wasMentioning = Boolean(mention);
     mention = readMention();
     if (mention || wasMentioning)
-      setTreeOpen(Boolean(mention));
+      setTreeOpen(Boolean(mention && !mention.page));
   }
   comment.addEventListener("pointermove", (event) => showMentionHover(mentionAtPoint(event)));
   comment.addEventListener("pointerleave", () => showMentionHover(null));
@@ -1605,7 +1619,7 @@
   comment.addEventListener("keydown", (event) => {
     if (event.isComposing)
       return;
-    if (mention && event.key === "ArrowDown" && mentionMatches.length) {
+    if (mention && !mention.page && event.key === "ArrowDown" && mentionMatches.length) {
       event.preventDefault();
       elementList.querySelector("button")?.focus();
       return;
@@ -1614,7 +1628,7 @@
       return;
     event.preventDefault();
     if (mention) {
-      if (mentionMatches.length)
+      if (!mention.page && mentionMatches.length)
         insertMention(mentionMatches[0]);
       return;
     }

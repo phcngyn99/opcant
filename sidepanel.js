@@ -1772,6 +1772,14 @@ document.addEventListener("keydown", (event) => {
     document.querySelector(".lightbox-close")?.focus();
     return;
   }
+  if (event.code === "Space" && state.claim && !state.selection && !state.pending && !state.lightbox &&
+    !event.repeat && !event.defaultPrevented && !event.isComposing &&
+    !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+    !event.target.closest?.("button, input, textarea, select, summary, a[href], [contenteditable]")) {
+    event.preventDefault();
+    void startAnnotation();
+    return;
+  }
   if (event.key !== "Escape")
     return;
   if (state.lightbox) {
