@@ -716,6 +716,29 @@ function historyJson(tabId) {
 }
 
 {
+  const tab = 190;
+  setClaim(tab, "sess-pasted-image");
+  const attachment = "data:image/png;base64,AAAB";
+  const id = await seedEntry(tab, "Use this image", { attachment });
+  const queued = annotationQueues.list(scopeOf(tab)).find((entry) => entry.id === id);
+  assert.equal(queued.hasAttachment, true);
+  assert.equal(queued.attachment, undefined, "image bytes stay out of queue metadata");
+  await sandbox.sweepOrphanQueuedScreenshots();
+  annotationBodies = [];
+  setAnnotationBehaviors([new Error("connection refused"), "ok"]);
+  const failed = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(failed.ok, false);
+  assert.equal(annotationQueues.list(scopeOf(tab)).length, 1);
+  const sent = await sandbox.sendQueuedAnnotations({ id: tab });
+  assert.equal(sent.ok, true);
+  assert.equal(annotationBodies.at(-1).annotation.attachment, attachment);
+  assert.equal(annotationBodies.at(-1).annotation.screenshot.dataUrl, "data:image/png;base64,AAA");
+  assert.equal(sent.history.snapshots[0].hasAttachment, true);
+  console.log("PASS: pasted image survives retry and accompanies the original screenshot");
+}
+
+
+{
   const tab = 122;
   annotationBodies = [];
   setClaim(tab, "sess-partial-serial");
