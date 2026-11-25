@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.8.20**.
+Current extension version: **1.8.21**.
 
 After picking a target, expand **Pick details** for the page URL, selector, DOM
 path, role, text, and viewport bounds when available.
