@@ -2080,6 +2080,7 @@ function createAnnotationQueueStore() {
       const list = queues.get(tabId);
       if (!list)
         return false;
+      const removed = list.find((entry) => entry.id === id);
       const next = list.filter((entry) => entry.id !== id);
       if (next.length === list.length)
         return false;
@@ -2088,20 +2089,29 @@ function createAnnotationQueueStore() {
       else
         queues.delete(tabId);
       await save();
+      if (removed?.hasScreenshot)
+        doneReplayStore.deleteQueued(tabId, removed.id).catch(() => {});
       return true;
     },
     async clear(tabId) {
       if (tabId == null)
         return false;
-      if (!queues.delete(tabId))
+      const list = queues.get(tabId);
+      if (!list || !queues.delete(tabId))
         return false;
       await save();
+      const ids = list.filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
+      for (const id of ids)
+        doneReplayStore.deleteQueued(tabId, id).catch(() => {});
       return true;
     },
     async take(tabId) {
       const list = queues.get(tabId) || [];
       queues.delete(tabId);
       await save();
+      const ids = list.filter((entry) => entry?.hasScreenshot && entry.id).map((entry) => entry.id);
+      for (const id of ids)
+        doneReplayStore.deleteQueued(tabId, id).catch(() => {});
       return list;
     },
     listHistory(tabId) {

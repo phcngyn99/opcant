@@ -103,6 +103,7 @@ const chromeStub = {
 function createFakeIndexedDB() {
   const rows = new Map();
   let failNextPutError = null;
+  let failNextDeleteError = null;
   class FakeRequest {
     constructor() {
       this.result = null;
@@ -165,6 +166,10 @@ function createFakeIndexedDB() {
     }
     delete(rowKey) {
       const request = new FakeRequest();
+      if (failNextDeleteError) {
+        request.error = failNextDeleteError;
+        failNextDeleteError = null;
+      }
       this.wire(request);
       request.settle(() => {
         rows.delete(rowKey);
@@ -203,6 +208,9 @@ function createFakeIndexedDB() {
     rows,
     failNextPut(error) {
       failNextPutError = error;
+    },
+    failNextDelete(error) {
+      failNextDeleteError = error;
     },
     open(name, version) {
       const request = new FakeRequest();
@@ -684,6 +692,11 @@ function historyJson(tabId) {
   console.log("PASS 19: active OpenCode work blocks ambiguous batch delivery");
 }
 
+function queuedKeysFor(scope) {
+  const prefix = JSON.stringify([scope, "queued"]).slice(0, -1);
+  return Array.from(fakeIndexedDB.rows.keys()).filter((rowKey) => rowKey.startsWith(prefix));
+}
+
 {
   const store = createAnnotationQueueStore();
   await store.restore();
@@ -750,6 +763,62 @@ function historyJson(tabId) {
   assert.ok(retriedId, "23: failure hook is one-shot; next enqueue succeeds");
   assert.equal(store.list("sess-fail").length, 1, "23: retry after failure lands in the queue");
   console.log("PASS 23: failed byte save rolls back to no metadata and no bytes");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  const id1 = await store.add("sess-del1", seedEntryBody("first"));
+  const id2 = await store.add("sess-del1", seedEntryBody("second"));
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id1])), "24 setup: first byte row exists");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id2])), "24 setup: second byte row exists");
+  const removed = await store.remove("sess-del1", id1);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(removed, true, "24: remove reports true");
+  assert.ok(!fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id1])), "24: removed entry's byte row is gone");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del1", "queued", id2])), "24: other entry's byte row REMAINS");
+  assert.equal(queuedKeysFor("sess-del1").length, 1, "24: exactly one queued row left");
+  console.log("PASS 24: remove drops the removed entry's queued bytes and keeps the rest");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  const id1 = await store.add("sess-del2", seedEntryBody("one"));
+  const id2 = await store.add("sess-del2", seedEntryBody("two"));
+  await doneReplayStore.save("sess-keep", "attempt-x", "e9", "data:image/png;base64,ZZZ");
+  assert.equal(queuedKeysFor("sess-del2").length, 2, "25 setup: two queued rows exist");
+  const cleared = await store.clear("sess-del2");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(cleared, true, "25: clear reports true");
+  assert.equal(queuedKeysFor("sess-del2").length, 0, "25: both queued rows gone");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-keep", "attempt-x", "e9"])), "25: unrelated scope's HISTORY row untouched");
+  console.log("PASS 25: clear drops queued bytes for the scope and leaves other rows alone");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  const id1 = await store.add("sess-del3", seedEntryBody("only"));
+  const taken = await store.take("sess-del3");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(taken.length, 1, "26: take returns the entries");
+  assert.equal(taken[0].id, id1, "26: taken list matches the queue entry");
+  assert.equal(queuedKeysFor("sess-del3").length, 0, "26: queued byte row gone after take");
+  console.log("PASS 26: take hands over the entries and drops their queued bytes");
+}
+
+{
+  const store = createAnnotationQueueStore();
+  await store.restore();
+  const id1 = await store.add("sess-del4", seedEntryBody("orphan me"));
+  fakeIndexedDB.failNextDelete(new Error("delete exploded"));
+  const removed = await store.remove("sess-del4", id1);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(removed, true, "27: removal succeeds despite byte-delete failure");
+  assert.equal(store.list("sess-del4").length, 0, "27: entry is gone from the queue");
+  assert.ok(fakeIndexedDB.rows.has(JSON.stringify(["sess-del4", "queued", id1])), "27: orphan byte row remains (sweep backstop covers it)");
+  console.log("PASS 27: delete failure does not fail the removal; orphan row is tolerated");
 }
 
 console.log("\nAll send-loss proofs passed: failed sends never drop entries.");
