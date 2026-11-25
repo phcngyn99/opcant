@@ -4,6 +4,7 @@ import vm from "node:vm";
 
 const ROOT = new URL("..", import.meta.url);
 const selectionSrc = fs.readFileSync(new URL("../injected/selection.js", import.meta.url), "utf8");
+const pickerSrc = fs.readFileSync(new URL("../background.js", import.meta.url), "utf8");
 
 const start = selectionSrc.indexOf("  const ROLE_BY_TAG = {");
 const end = selectionSrc.indexOf("  function describeViewport");
@@ -181,14 +182,20 @@ function pass(name) {
   assert.equal(shrinkSelection(stack), ul, "shrink pops back one level");
   assert.equal(shrinkSelection(stack), li, "shrink pops back to the original");
   assert.equal(shrinkSelection(stack), null, "shrinking below the original is a no-op (null)");
-  const orphan = new FakeElement("div", { id: "orphan" });
   const nullParentStack = [];
   assert.equal(growSelection(html, nullParentStack), null, "growing a node with a null parentElement is null");
   assert.equal(nullParentStack.length, 0, "null-parent no-op does not push");
+  pass("grow climbs to the parent and shrink restores the original root");
+}
+{
+  const html = new FakeElement("html", {});
+  const body = new FakeElement("body", {});
+  body.parentElement = html;
+  body.ownerDocument = { documentElement: html };
   const ceilingStack = [];
   assert.equal(growSelection(body, ceilingStack), null, "growing a child of documentElement is null");
   assert.equal(ceilingStack.length, 0, "ceiling no-op does not push");
-  pass("grow climbs to the parent and shrink restores the original root");
+  pass("ceiling no-op returns null without pushing");
 }
 {
   const stack = [];
@@ -208,6 +215,25 @@ function pass(name) {
   assert.equal(shrinkSelection(stack), null, "shrinking an empty stack is null");
   assert.equal(shrinkSelection(stack), null, "shrinking an empty stack stays null");
   pass("shrink on an empty stack is an idempotent no-op");
+}
+{
+  const sliceFunction = (source, name, stopMarker) => {
+    const begin = source.indexOf(`function ${name}(`);
+    assert.ok(begin >= 0, `${name} found in source`);
+    const stop = source.indexOf(stopMarker, begin);
+    assert.ok(stop > begin, `${name} bounded by ${stopMarker}`);
+    return source.slice(begin, stop);
+  };
+  const dedent = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean).join("\n");
+  for (const name of ["growSelection", "shrinkSelection"]) {
+    const stopMarker = name === "growSelection" ? "function shrinkSelection" : "function describeViewport";
+    assert.equal(
+      dedent(sliceFunction(selectionSrc, name, stopMarker)),
+      dedent(sliceFunction(pickerSrc, name, stopMarker)),
+      `${name} copies match between selection.js and the picker script`
+    );
+  }
+  pass("picker script carries identical copies of the hierarchy helpers");
 }
 
 console.log(`\nAll selection hierarchy proofs passed: selector and DOM path behave as designed.`);
