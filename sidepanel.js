@@ -802,9 +802,9 @@ async function resendDone() {
   }
 }
 
-function doneEditButton(attempt, entry, inHeader) {
+function doneEditButton(attempt, entry) {
   return h("button", {
-    className: inHeader ? "icon-btn" : "btn small ghost done-edit",
+    className: "icon-btn",
     attrs: {
       type: "button",
       "aria-label": `Edit prompt for ${entry.tag || "annotation"}`,
@@ -840,18 +840,31 @@ function doneNode() {
     const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
     const editing = state.editingDoneId === attempt.attemptId;
     const row = h("div", { className: "history-item done-item" }, [
-      !editing && snapshots.length ? doneEditButton(attempt, snapshots[0], true) : h("span"),
+      !editing && snapshots.length ? doneEditButton(attempt, snapshots[0]) : h("span"),
       h("div", { className: "history-content" }, [
         h("div", { className: "history-summary", text: historySummary(snapshots, attempt.totalCount) }),
         h("div", { className: "history-meta", text: historyMetaText(attempt, "sent", { label: "Done", mark: "✓" }, null) })
       ]),
       historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt, editing),
-      snapshots.length > 1 || editing ? h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
+      editing ? h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
         const key = `${attempt.attemptId}:${entry.id}`;
         const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
-        if (!editing && (entry === snapshots[0] || state.editingDoneId === attempt.attemptId))
+        if (!editing)
           return null;
         return h("div", { className: "sent-detail done-detail" }, [
+          snapshots.length > 1 ? h("select", {
+            className: "done-entry-select",
+            attrs: { "aria-label": "Annotation to edit" },
+            disabled: state.doneBusy,
+            on: { change: (event) => {
+              const selected = snapshots.find((item) => item.id === event.target.value);
+              if (selected)
+                startDoneEdit(attempt, selected);
+            } }
+          }, snapshots.map((item, index) => h("option", {
+            text: `${index + 1}. ${entryPromptText(item).slice(0, 80)}`,
+            attrs: { value: item.id, selected: item.id === entry.id }
+          }))) : null,
           editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
           editing
             ? h("textarea", {
@@ -879,8 +892,7 @@ function doneNode() {
               disabled: state.doneBusy || !state.editDonePrompt.trim() || !state.doneShots[key],
               on: { click: resendDone }
             })
-            : null,
-          !editing && entry !== snapshots[0] ? doneEditButton(attempt, entry, false) : null
+            : null
         ]);
       })) : null
     ]);

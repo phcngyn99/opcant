@@ -19,6 +19,9 @@ assert.match(panel, /const scrollTop = document\.scrollingElement\?\.scrollTop[\
 assert.ok(panel.includes('className: "btn full done-resend"') && panelCss.includes(".done-detail .done-resend { grid-column: 1 / -1; }"), "Done resend spans the card width");
 assert.ok(panel.includes("editing ? cancelDoneEdit() : clearHistoryAttempt(attempt)"), "Done dismissal cancels editing or clears the record");
 assert.ok(panel.includes("!editing && snapshots.length ? doneEditButton"), "the Done pencil hides while editing");
+const doneSection = panel.slice(panel.indexOf("function doneNode()"), panel.indexOf("function selectionNode()"));
+assert.equal((doneSection.match(/doneEditButton\(/g) || []).length, 1, "Done renders one pencil per batch");
+assert.match(doneSection, /Annotation to edit[\s\S]*?startDoneEdit\(attempt, selected\)/, "all batch entries remain editable");
 assert.match(panelCss, /html\s*\{[^}]*scrollbar-gutter:\s*stable;/, "section toggles keep viewport width stable when scrollbar state changes");
 assert.match(composer, /<button type="button" class="add-mode-toggle"[^>]*>\s*<span class="add-mode-label">Main<\/span>\s*\$\{glyph\("m6 9 6 6 6-6"\)\}/, "selected mode and chevron share the dropdown button");
 assert.match(composer, /const MODE_LABEL = \{ main: "Main", subagent: "Sub" \}/, "both mode labels use full names");
