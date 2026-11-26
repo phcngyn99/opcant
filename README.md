@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.17.16**.
+Current extension version: **1.17.17**.
 
 Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
 Each image adds a numbered pill at the cursor and travels with the original screenshot;
@@ -21,7 +21,7 @@ elements, then press Enter to insert the highlighted mention. Type `@@` and clic
 on the page to mention another element while keeping the original selection.
 
 In the Pick composer, the Up and Down step buttons select the parent or a
-child — Down returns to the child you came from, or the first child.
+child. Down returns to the child you came from, or the first child. The composer stays in place while stepping between elements.
 
 Send delivers available Main and Sub groups independently. Notes for a busy
 target stay queued and retry automatically while the connected panel is open.

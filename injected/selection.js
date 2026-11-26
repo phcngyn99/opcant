@@ -982,6 +982,7 @@
     return match ? { start: caret - match[1].length, end: caret, page: match[2] === "@@", query: match[3].toLowerCase() } : null;
   }
   function setTreeOpen(open) {
+    elementList.style.removeProperty("block-size");
     if (hoveredMention)
       showMentionHover(null);
     pageMentionStatus.hidden = !mention?.page;
@@ -1325,15 +1326,23 @@
     if (!options.keepStack)
       selectionStack.length = 0;
     pickedElement = node;
-    composerPosition = null;
     elementToggle.hidden = !node;
     elementNavigation.hidden = !node;
     cssToggle.hidden = !node;
-    cssToggle.setAttribute("aria-expanded", "false");
-    cssToggle.title = "Show computed CSS";
-    cssPanel.hidden = true;
     inspectedElement = node;
-    setTreeOpen(false);
+    if (options.reposition) {
+      if (treeOpen)
+        renderElementList();
+      if (!cssPanel.hidden)
+        renderElementCss();
+    } else {
+      composerPosition = null;
+      cssToggle.setAttribute("aria-expanded", "false");
+      cssToggle.title = "Show computed CSS";
+      cssPanel.hidden = true;
+      cssPanel.style.removeProperty("block-size");
+      setTreeOpen(false);
+    }
     hint.textContent = "";
     lockedRect = element.rect;
     box.classList.add("locked");
@@ -1369,23 +1378,13 @@
       shrinkSelection(selectionStack);
     if (!next)
       return false;
-    const previous = composer.getBoundingClientRect();
-    const noteTop = comment.getBoundingClientRect().top;
-    const keepTreeOpen = treeOpen;
-    const keepCssOpen = !cssPanel.hidden;
-    lock(describeElement(next), next, { keepStack: true, reposition: true });
-    composerPosition = { x: previous.left, y: previous.top };
-    if (keepTreeOpen)
-      setTreeOpen(true);
-    if (keepCssOpen) {
-      cssPanel.hidden = false;
-      cssToggle.title = "Hide computed CSS";
-      cssToggle.setAttribute("aria-expanded", "true");
-      renderElementCss();
+    const { left, top } = composer.getBoundingClientRect();
+    composerPosition = { x: left, y: top };
+    for (const pane of [elementList, cssPanel]) {
+      if (!pane.hidden)
+        pane.style.blockSize = `${pane.getBoundingClientRect().height}px`;
     }
-    const noteOffset = comment.getBoundingClientRect().top - composer.getBoundingClientRect().top;
-    composerPosition.y = noteTop - noteOffset;
-    placeComposer();
+    lock(describeElement(next), next, { keepStack: true, reposition: true });
     return true;
   }
   function requestPick(element, reposition = false) {
@@ -1674,6 +1673,7 @@
   cancel.addEventListener("click", cancelDraft);
   composer.addEventListener("submit", save);
   cssToggle.addEventListener("click", () => {
+    cssPanel.style.removeProperty("block-size");
     cssPanel.hidden = !cssPanel.hidden;
     cssToggle.title = cssPanel.hidden ? "Show computed CSS" : "Hide computed CSS";
     cssToggle.setAttribute("aria-expanded", String(!cssPanel.hidden));
