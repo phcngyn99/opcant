@@ -2278,14 +2278,25 @@ function createAnnotationQueueStore() {
       purgeQueuedBytes(tabId, [removed]);
       return true;
     },
-    async clear(tabId) {
+    async clear(tabId, { todoOnly = false } = {}) {
       if (tabId == null)
         return false;
       const list = queues.get(tabId);
-      if (!list || !queues.delete(tabId))
+      const removed = list?.filter((entry) => !todoOnly || !entry.waitingToSend) || [];
+      if (!removed.length)
         return false;
-      await save();
-      purgeQueuedBytes(tabId, list);
+      const remaining = todoOnly ? list.filter((entry) => entry.waitingToSend) : [];
+      if (remaining.length)
+        queues.set(tabId, remaining);
+      else
+        queues.delete(tabId);
+      try {
+        await save();
+      } catch (error) {
+        queues.set(tabId, list);
+        throw error;
+      }
+      purgeQueuedBytes(tabId, removed);
       return true;
     },
     async take(tabId) {
@@ -3182,8 +3193,7 @@ async function runMessageAction(message, tab, sender) {
     if (!tab.id)
       throw new Error("No active tab found");
     const scope = queueScopeForTab(tab.id);
-    const hadEntries = annotationQueues.list(scope).length > 0;
-    await annotationQueues.clear(scope);
+    const hadEntries = await annotationQueues.clear(scope, { todoOnly: message.todoOnly === true });
     await injectConnectionOverlay(tab.id, hadEntries);
     return { ok: true };
   }

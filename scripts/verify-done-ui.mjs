@@ -50,4 +50,18 @@ for (const [status, mark] of [["partial", "~"], ["failed", "!"]]) {
   assert.equal(node.children[0].textContent, mark);
 }
 
+const renderWaiting = vm.runInNewContext(panel.slice(
+  panel.indexOf("function waitingItemNode("), panel.indexOf("function historyNode(")
+) + "\nwaitingItemNode", {
+  h: (tag, options, children) => ({ tag, ...options, children }),
+  icon: (name) => name,
+  entryPromptText: (entry) => entry.comment,
+  historySummaryNode: (text) => text,
+  queueTargetModeLabel: () => "Main",
+  state: { pending: false }
+});
+const waitingCard = renderWaiting({ id: "waiting", comment: "Later" });
+assert.equal(waitingCard.children[0].children[0], "clock");
+assert.equal(waitingCard.children[1].children[1].text, "Queued · Main");
+
 console.log("Done UI assertions passed");

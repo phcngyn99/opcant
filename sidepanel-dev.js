@@ -254,8 +254,8 @@
       }
       return { ok: true };
     },
-    clear_queue: () => {
-      fakeState.queue = [];
+    clear_queue: (message) => {
+      fakeState.queue = message.todoOnly ? fakeState.queue.filter((entry) => entry.waitingToSend) : [];
       return { ok: true };
     },
     remove_queued_annotation: (message) => {

@@ -389,7 +389,7 @@ async function reselectElement() {
 async function sendQueue() {
   if (state.pending)
     return;
-  if (!state.queue.length) {
+  if (!todoEntries().length) {
     toast("error", "No queued annotations to send");
     return;
   }
@@ -429,7 +429,7 @@ async function sendQueue() {
 
 async function clearQueue() {
   try {
-    const response = await sendPanelMessage({ type: "clear_queue" });
+    const response = await sendPanelMessage({ type: "clear_queue", todoOnly: true });
     if (!response?.ok) {
       toast("error", response?.error || "Failed to clear queue");
       return;
@@ -446,6 +446,8 @@ async function removeQueued(id) {
     const response = await sendPanelMessage({ type: "remove_queued_annotation", id });
     if (!response?.ok)
       toast("error", response?.error || "Failed to remove annotation");
+    else
+      await refreshState();
   } catch (error) {
     toast("error", error?.message || String(error));
   }
@@ -723,7 +725,7 @@ function versionNode() {
 }
 
 function sendBarNode() {
-  const count = state.queue.length;
+  const count = todoEntries().length;
   const label = state.pending ? "Sending…" : "Send";
   return h("div", { className: "send-bar" }, [
     h("button", {
@@ -951,8 +953,12 @@ function selectionNode() {
   return root;
 }
 
+function todoEntries() {
+  return state.queue.filter((entry) => !entry.waitingToSend);
+}
+
 function queueNode() {
-  const queue = Array.isArray(state.queue) ? state.queue : [];
+  const queue = todoEntries();
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
     sectionToggleNode("queue", state.queueOpen),
@@ -972,9 +978,6 @@ function queueNode() {
       on: { click: clearQueue }
     })
   ]));
-  const waiting = queue.filter((entry) => entry.waitingToSend).length;
-  if (waiting)
-    root.appendChild(h("div", { className: "section-empty", text: `${waiting} waiting for an available target`, attrs: { role: "status" } }));
   if (state.sendFailed) {
     const delivered = state.sendFailed.sent || 0;
     const failed = state.sendFailed.failed || queue.length;
@@ -1323,14 +1326,36 @@ function historyItemNode(attempt, working) {
   ]);
 }
 
+function waitingItemNode(entry) {
+  const summary = entryPromptText(entry);
+  return h("div", { className: "history-item" }, [
+    h("div", { className: "history-mark queued" }, [icon("clock")]),
+    h("div", { className: "history-content" }, [
+      historySummaryNode(summary, false, false),
+      h("div", { className: "history-meta", text: `Queued · ${queueTargetModeLabel(entry)}` })
+    ]),
+    h("div", { className: "history-dismiss" }, [
+      h("button", {
+        className: "icon-btn",
+        text: "×",
+        attrs: { type: "button", "aria-label": `Remove queued annotation: ${summary}`, title: "Remove queued annotation" },
+        disabled: state.pending,
+        on: { click: () => removeQueued(entry.id) }
+      })
+    ])
+  ]);
+}
+
 function historyNode() {
   const history = Array.isArray(state.history) ? state.history : [];
+  const waiting = state.queue.filter((entry) => entry.waitingToSend);
+  const count = history.length + waiting.length;
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
     sectionToggleNode("sent", state.historyOpen),
     h("div", { className: "title grow" }, [
       h("span", { text: "In progress" }),
-      h("span", { className: "count quiet", text: String(history.length) })
+      h("span", { className: "count quiet", text: String(count) })
     ]),
     h("button", {
       className: "btn small ghost",
@@ -1344,7 +1369,7 @@ function historyNode() {
       on: { click: clearHistory }
     })
   ]));
-  if (!history.length) {
+  if (!count) {
     root.appendChild(h("div", {
       className: `section-empty${state.historyOpen ? "" : " collapsed"}`,
       text: "Nothing in progress",
@@ -1357,6 +1382,8 @@ function historyNode() {
     ? history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const attempt of history)
     listContainer.appendChild(historyItemNode(attempt, attempt === working));
+  for (const entry of waiting)
+    listContainer.appendChild(waitingItemNode(entry));
   root.appendChild(listContainer);
   return root;
 }
