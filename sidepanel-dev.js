@@ -254,6 +254,15 @@
       }
       return { ok: true };
     },
+    clear_history: (message) => {
+      if (message.doneOnly)
+        fakeState.done = [];
+      else {
+        fakeState.done = fakeState.done.filter((record) => message.attemptId && record.attemptId !== message.attemptId);
+        fakeState.history = fakeState.history.filter((record) => message.attemptId && record.attemptId !== message.attemptId);
+      }
+      return { ok: true };
+    },
     clear_queue: (message) => {
       fakeState.queue = message.todoOnly ? fakeState.queue.filter((entry) => entry.waitingToSend) : [];
       return { ok: true };
@@ -283,7 +292,7 @@
     sendMessage: async (message) => {
       const handler = responses[message?.type];
       const response = handler ? handler(message) : { ok: true };
-      if (["connect_tab_to_session", "disconnect_tab", "panel_submit_annotation", "clear_queue", "remove_queued_annotation", "send_queued_annotations", "close_session", "panel_start_annotation", "panel_reselect_element", "panel_cancel_selection"].includes(message?.type))
+      if (["connect_tab_to_session", "disconnect_tab", "panel_submit_annotation", "clear_history", "clear_queue", "remove_queued_annotation", "send_queued_annotations", "close_session", "panel_start_annotation", "panel_reselect_element", "panel_cancel_selection"].includes(message?.type))
         setTimeout(() => listeners.forEach((fn) => fn({ type: "panel_state_changed" })), 0);
       return response;
     }

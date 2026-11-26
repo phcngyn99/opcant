@@ -819,6 +819,13 @@ function doneNode() {
       h("span", { text: "Done" }),
       h("span", { className: "count quiet", text: String(done.length) })
     ]),
+    h("button", {
+      className: "btn small ghost",
+      text: "Clear",
+      attrs: { type: "button", title: "Clear completed annotations", "aria-label": "Clear completed annotations" },
+      disabled: !done.length || state.doneBusy,
+      on: { click: () => clearHistory(true) }
+    })
   ]));
   if (!done.length) {
     root.appendChild(h("div", { className: `section-empty${state.doneOpen === false ? " collapsed" : ""}`, text: "Nothing done", attrs: { role: "status" } }));
@@ -1489,12 +1496,13 @@ async function clearHistoryAttempt(attempt) {
   }
 }
 
-async function clearHistory() {
+async function clearHistory(doneOnly = false) {
   try {
-    const response = await sendPanelMessage({ type: "clear_history" });
+    const response = await sendPanelMessage({ type: "clear_history", doneOnly: doneOnly === true });
     if (!response?.ok)
       throw new Error(response?.error || "Could not clear history");
-    toast("success", "History cleared");
+    cancelDoneEdit();
+    toast("success", doneOnly ? "Done cleared" : "History cleared");
     await refreshState();
   } catch (error) {
     toast("error", error instanceof Error ? error.message : "Could not clear history");

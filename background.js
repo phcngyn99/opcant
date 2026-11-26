@@ -2323,11 +2323,18 @@ function createAnnotationQueueStore() {
       }
       return next.slice();
     },
-    async clearHistory(tabId) {
+    async clearHistory(tabId, { doneOnly = false } = {}) {
       if (tabId == null || !sendHistory.has(tabId))
         return false;
-      const attemptIds = sendHistory.get(tabId).map((record) => record.attemptId);
-      sendHistory.delete(tabId);
+      const list = sendHistory.get(tabId);
+      const attemptIds = list.filter((record) => !doneOnly || record.completedAt).map((record) => record.attemptId);
+      if (!attemptIds.length)
+        return false;
+      const remaining = doneOnly ? list.filter((record) => !record.completedAt) : [];
+      if (remaining.length)
+        sendHistory.set(tabId, remaining);
+      else
+        sendHistory.delete(tabId);
       await save();
       await deleteReplayAttempts(tabId, attemptIds);
       return true;
@@ -3016,7 +3023,7 @@ async function runMessageAction(message, tab, sender) {
       ? false
       : attemptId
         ? await annotationQueues.removeHistoryAttempt(scope, attemptId)
-        : await annotationQueues.clearHistory(scope);
+        : await annotationQueues.clearHistory(scope, { doneOnly: message.doneOnly === true });
     return { ok: true, cleared };
   }
   if (message.type === "panel_visibility") {

@@ -315,4 +315,11 @@ assert.equal(refreshed.history.find((record) => record.snapshots[0]?.comment ===
 assert.equal(annotationQueues.list(scope).length, 1, "resend leaves unrelated queued entries untouched");
 assert.equal(annotationQueues.list(scope)[0].id, "unrelated-queued", "unrelated queued entry stays intact");
 
+const clearedDone = await sandbox.runMessageAction({ type: "clear_history", doneOnly: true }, { id: tab });
+assert.equal(clearedDone.cleared, true);
+assert.ok(annotationQueues.listHistory(scope).every((record) => !record.completedAt), "completed history is gone");
+assert.equal(annotationQueues.listHistory(scope).length, 1, "active send history survives Done Clear");
+assert.equal(await sandbox.doneReplayStore.load(scope, "attempt-resend", "entry-resend"), null, "Done Clear removes replay screenshot");
+assert.equal(annotationQueues.list(scope).length, 1, "Done Clear keeps unsubmitted notes");
+
 console.log("PASS: per-target completion, IndexedDB replay cleanup, and selected screenshot resend");
