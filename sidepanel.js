@@ -875,15 +875,7 @@ function doneNode() {
           }))) : null,
           editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
           editing
-            ? h("textarea", {
-              className: "done-prompt",
-              text: state.editDonePrompt,
-              attrs: { "aria-label": `Edit prompt for ${entry.tag || "annotation"}`, rows: 3 },
-              on: {
-                input: (event) => { state.editDonePrompt = event.target.value; },
-                keydown: (event) => { if (event.key === "Escape") cancelDoneEdit(); }
-              }
-            })
+            ? donePromptEditor(entry)
             : null,
           editing && state.doneShotErrors[key]
             ? h("div", { className: "done-shot-error", text: "Original screenshot unavailable. Resend is disabled." , attrs: { role: "status" } })
@@ -1204,21 +1196,48 @@ function historySummary(snapshots, totalCount) {
   return text;
 }
 
-function promptDisplayNodes(prompt) {
+function donePromptEditor(entry) {
+  const mirror = h("div", { className: "done-prompt-mirror", attrs: { "aria-hidden": "true" } },
+    promptDisplayNodes(state.editDonePrompt, true));
+  const syncScroll = (textarea) => {
+    mirror.parentElement.scrollTop = textarea.scrollTop;
+  };
+  const textarea = h("textarea", {
+    className: "done-prompt",
+    text: state.editDonePrompt,
+    attrs: { "aria-label": `Edit prompt for ${entry.tag || "annotation"}`, rows: 3 },
+    on: {
+      input: (event) => {
+        state.editDonePrompt = event.target.value;
+        mirror.replaceChildren(...promptDisplayNodes(state.editDonePrompt, true));
+        syncScroll(event.target);
+      },
+      scroll: (event) => syncScroll(event.target),
+      keydown: (event) => { if (event.key === "Escape") cancelDoneEdit(); }
+    }
+  });
+  return h("div", { className: "done-prompt-editor" }, [
+    textarea,
+    h("div", { className: "done-prompt-overlay" }, [mirror])
+  ]);
+}
+
+function promptDisplayNodes(prompt, mirror = false) {
   const nodes = [];
   let offset = 0;
   for (const match of prompt.matchAll(/@<((?: > |[^>\n])+)>|\[(IMG #\d+|Image(?: \d+)?)\]/g)) {
     const [token, selector, image] = match;
     const tag = selector?.split(" > ").at(-1).match(/^[a-z][\w-]*/i)?.[0];
     nodes.push(document.createTextNode(prompt.slice(offset, match.index)));
+    const label = image?.replace(/^Image (\d+)$/, "IMG #$1") || tag || "element";
     nodes.push(h("span", {
       className: `prompt-pill ${image ? "prompt-image" : "prompt-mention"}`,
-      text: image?.replace(/^Image (\d+)$/, "IMG #$1") || tag || "element",
-      attrs: { title: selector || image }
+      text: mirror ? token : label,
+      attrs: { title: selector || image, "data-label": mirror ? label : null }
     }));
     offset = match.index + token.length;
   }
-  nodes.push(document.createTextNode(prompt.slice(offset)));
+  nodes.push(document.createTextNode(prompt.slice(offset) + (mirror ? "\u200b" : "")));
   return nodes;
 }
 

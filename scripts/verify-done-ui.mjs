@@ -14,7 +14,7 @@ assert.ok(panel.includes('"aria-label": `Edit prompt for'), "pencil control has 
 assert.ok(panel.includes("Original screenshot unavailable. Resend is disabled."), "missing screenshot explains disabled resend");
 assert.ok(panel.includes('"aria-label": editing ? "Cancel prompt edit"'), "Done editor has an accessible cancel control");
 assert.ok(panel.includes('text: state.doneBusy ? "Resending…" : "Resend"'), "editor exposes a Resend action");
-assert.ok(panel.includes("editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], \"Enlarge original screenshot\") : null") && panel.includes("editing\n            ? h(\"textarea\"") && panel.includes(": null,\n          editing && state.doneShotErrors[key]"), "Done card hides duplicate prompt details until editing");
+assert.ok(panel.includes("editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], \"Enlarge original screenshot\") : null") && panel.includes("editing\n            ? donePromptEditor(entry)") && panel.includes(": null,\n          editing && state.doneShotErrors[key]"), "Done card hides duplicate prompt details until editing");
 assert.match(panel, /const scrollTop = document\.scrollingElement\?\.scrollTop[\s\S]*?app\.replaceChildren\(ui\)[\s\S]*?document\.scrollingElement\.scrollTop = scrollTop/, "panel rerenders preserve scroll position during section toggles");
 assert.ok(panel.includes('className: "btn full done-resend"') && panelCss.includes(".done-detail .done-resend { grid-column: 1 / -1; }"), "Done resend spans the card width");
 assert.ok(panel.includes("editing ? cancelDoneEdit() : clearHistoryAttempt(attempt)"), "Done dismissal cancels editing or clears the record");
@@ -123,4 +123,8 @@ assert.equal(display[1].text, "button");
 assert.equal(display[1].attrs.title, ":scope > div > button:nth-of-type(2)");
 assert.equal(display[3].text, "IMG #2");
 assert.equal(display[4], ".");
+const mirrored = displayPrompt("Use @<:scope > button> and [IMG #1]", true);
+assert.equal(mirrored[1].text, "@<:scope > button>");
+assert.equal(mirrored[1].attrs["data-label"], "button");
+assert.equal(mirrored[3].attrs["data-label"], "IMG #1");
 console.log("Done UI assertions passed");
