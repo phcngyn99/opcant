@@ -64,4 +64,14 @@ const waitingCard = renderWaiting({ id: "waiting", comment: "Later" });
 assert.equal(waitingCard.children[0].children[0], "clock");
 assert.equal(waitingCard.children[1].children[1].text, "Queued · Main");
 
+const filterHistory = vm.runInNewContext(panel.slice(
+  panel.indexOf("function visibleProgressHistory("), panel.indexOf("function historyNode(")
+) + "\nvisibleProgressHistory", { historyStatus: (attempt) => attempt.status });
+const failed = { status: "failed", entryIds: ["retried"] };
+const working = { status: "sent", entryIds: ["retried"] };
+const unrelated = { status: "failed", entryIds: ["other"] };
+const partial = { status: "partial", entryIds: ["retried"] };
+assert.deepEqual(filterHistory([failed, unrelated], [{ id: "retried" }, { id: "other" }]), [failed, unrelated]);
+assert.deepEqual(filterHistory([working, failed, unrelated, partial], [{ id: "other" }]), [working, unrelated, partial]);
+
 console.log("Done UI assertions passed");

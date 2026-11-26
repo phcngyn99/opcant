@@ -1273,7 +1273,7 @@ function historyRetryNode(status) {
   return h("button", {
     className: "btn small",
     attrs: { type: "button", title: "Re-send the still-queued entries" },
-    disabled: state.pending || state.copying || !state.queue.length,
+    disabled: state.pending || state.copying || !todoEntries().length,
     on: { click: sendQueue }
   }, [icon("send"), h("span", { text: "Retry" })]);
 }
@@ -1353,8 +1353,17 @@ function waitingItemNode(entry) {
   ]);
 }
 
+function visibleProgressHistory(history, todo) {
+  const todoIds = new Set(todo.map((entry) => entry.id));
+  return history.filter((attempt) =>
+    historyStatus(attempt) !== "failed" ||
+    !attempt.entryIds?.length ||
+    attempt.entryIds.some((id) => todoIds.has(id))
+  );
+}
+
 function historyNode() {
-  const history = Array.isArray(state.history) ? state.history : [];
+  const history = visibleProgressHistory(state.history, todoEntries());
   const waiting = state.queue.filter((entry) => entry.waitingToSend);
   const count = history.length + waiting.length;
   const root = h("div", { className: "section" });
