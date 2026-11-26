@@ -128,3 +128,11 @@ changes. Bump `manifest.json` `version` / `version_name` on shippable UI fixes.
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
+
+## Optional browser debugging
+
+Anno Pro Max uses its Chrome extension and OpenCode plugin to capture and send
+annotations. For browser debugging alongside annotations, install
+[Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp#getting-started)
+in your coding agent's MCP client. It lets the agent inspect the live page,
+console, network requests, and performance traces. Anno Pro Max works without it.

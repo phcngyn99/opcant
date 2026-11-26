@@ -142,3 +142,9 @@ Testing and OpenCode 2.3.2. The test used a disposable chat and a local model
 fixture.
 
 See the [privacy policy](privacy.html) for storage and data handling.
+
+## Optional browser debugging
+
+For live page inspection, console logs, network requests, and performance traces,
+add [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp#getting-started)
+to your coding agent's MCP client. Anno Pro Max works without it.
