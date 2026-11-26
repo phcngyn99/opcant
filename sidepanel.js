@@ -1709,9 +1709,6 @@ function connectedNode() {
   if (history)
     root.appendChild(history);
   root.appendChild(doneNode());
-  const sendBar = sendBarNode();
-  if (sendBar)
-    root.appendChild(sendBar);
   return root;
 }
 
@@ -1736,9 +1733,10 @@ function buildUI() {
     root.appendChild(h("div", { className: "hint", text: "Loading…", attrs: { role: "status" } }));
     return root;
   }
-  if (state.claim)
+  if (state.claim) {
     root.appendChild(connectedNode());
-  else {
+    root.appendChild(sendBarNode());
+  } else {
     root.appendChild(sessionsNode());
     const version = versionNode();
     if (version)
@@ -1810,13 +1808,14 @@ function flySendPlane() {
 }
 
 const taskScrollPositions = new Map();
+const CHAT_SCROLL_REGIONS = ".chat-contents, [data-task-scroll]:not(.collapsed)";
 let taskScrollSessionId = null;
 
 function render() {
   const sessionId = state.claim?.sessionId ?? null;
   if (sessionId === taskScrollSessionId) {
-    for (const list of app.querySelectorAll("[data-task-scroll]:not(.collapsed)"))
-      taskScrollPositions.set(list.dataset.taskScroll, list.scrollTop);
+    for (const list of app.querySelectorAll(CHAT_SCROLL_REGIONS))
+      taskScrollPositions.set(list.dataset.taskScroll || "chat", list.scrollTop);
   } else {
     taskScrollPositions.clear();
     taskScrollSessionId = sessionId;
@@ -1857,8 +1856,8 @@ function render() {
     app.replaceChildren(ui);
   if (document.scrollingElement)
     document.scrollingElement.scrollTop = scrollTop;
-  for (const list of ui.querySelectorAll("[data-task-scroll]:not(.collapsed)"))
-    list.scrollTop = taskScrollPositions.get(list.dataset.taskScroll) || 0;
+  for (const list of ui.querySelectorAll(CHAT_SCROLL_REGIONS))
+    list.scrollTop = taskScrollPositions.get(list.dataset.taskScroll || "chat") || 0;
   if (previousTasks?.size)
     animateTaskMoves(ui, previousTasks);
   const focusDoneEdit = state.focusDoneEdit;

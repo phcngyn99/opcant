@@ -77,6 +77,8 @@
         gap: var(--spacing-4);
         flex: 1 1 auto;
         min-height: 0;
+        overflow-y: auto;
+        scrollbar-width: none;
       }
       .chat-contents > * { flex-shrink: 0; }
       .chat-contents > .section:has(> [data-task-scroll]:not(.collapsed)) {
@@ -103,8 +105,8 @@
       .prompt-mention { background: var(--color-icon-orange); color: var(--color-on-accent); }
       .prompt-image { background: var(--color-background-purple); color: var(--color-text-purple); }
       .chat-contents [data-task-scroll] > * { flex-shrink: 0; }
-      .chat-contents > .chat-header { position: relative; }
-      .chat-contents > .send-bar { position: relative; bottom: auto; }
+      .chat-contents > .chat-header { margin: 0; padding: 0 0 var(--spacing-2); }
+      .connected-root > .send-bar { position: relative; bottom: auto; }
       .chat-contents > .card { flex-shrink: 1; min-height: 0; overflow-y: auto; }
       .picker-contents { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
       .picker-contents > .section-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
