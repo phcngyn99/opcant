@@ -61,6 +61,7 @@ const sessionArea = {
   async set(values) { Object.assign(sessionData, values); }
 };
 const annotationBodies = [];
+let replayActivity = null;
 const chromeStub = {
   runtime: {
     getManifest: () => ({ version: "test" }),
@@ -84,8 +85,10 @@ const sandbox = {
   fetch: async (url, options = {}) => {
     const request = JSON.parse(options.body || "{}");
     if (String(url).endsWith("/annotation")) annotationBodies.push(request);
-    if (String(url).includes("/activity?sessionId="))
-      return { ok: true, status: 200, json: async () => ({ ok: true, activity: null, activityInstanceId: "plugin-test", executionId: 0 }) };
+    if (String(url).includes("/activity?sessionId=")) {
+      const activity = new URL(url).searchParams.get("sessionId") === "session-replay" ? replayActivity : null;
+      return { ok: true, status: 200, json: async () => ({ ok: true, activity, activityInstanceId: "plugin-test", executionId: 0 }) };
+    }
     if (String(url).endsWith("/session/ensure-target"))
       return { ok: true, status: 200, json: async () => ({ ok: true, sessionId: "sub-resend" }) };
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -295,21 +298,20 @@ await annotationQueues.recordAttempt(scope, {
   snapshots: [{ id: "entry-active", comment: "active prompt", targetMode: "main" }]
 });
 annotationBodies.length = 0;
-await assert.rejects(
-  sandbox.resendDoneAnnotation({ id: tab }, "attempt-resend", "entry-resend", "edited prompt"),
-  /previous batch/,
-  "resend waits while the target has unresolved work"
-);
+const queuedReplay = await sandbox.resendDoneAnnotation({ id: tab }, "attempt-resend", "entry-resend", "edited prompt");
+assert.equal(queuedReplay.waiting, 1, "busy resend is accepted into the queue");
 assert.equal(annotationBodies.length, 0, "busy resend posts no annotation");
-await annotationQueues.removeHistoryAttempt(scope, "attempt-active");
-const resend = await sandbox.resendDoneAnnotation({ id: tab }, "attempt-resend", "entry-resend", "edited prompt");
-assert.equal(resend.ok, true, "selected completed annotation resends");
+assert.equal(annotationQueues.list(scope).filter((entry) => entry.waitingToSend).length, 1);
+await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
+assert.equal(annotationBodies.length, 0, "poll does not send while the target is busy");
+replayActivity = { state: "done", updatedAt: 300, instanceId: "plugin-test", executionId: 1 };
+const refreshed = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
 assert.equal(annotationBodies.length, 1, "resend posts one annotation");
 assert.equal(annotationBodies[0].annotation.comment, "edited prompt", "resend uses the edited prompt");
 assert.equal(annotationBodies[0].annotation.screenshot.dataUrl, screenshot, "resend uses the original screenshot");
 assert.deepEqual(JSON.parse(JSON.stringify(annotationBodies[0].annotation.attachment)), pastedImages,
   "resend keeps each pasted image and its original number");
-assert.equal(resend.history.snapshots[0].comment, "edited prompt", "resend records the edited prompt as new work");
+assert.equal(refreshed.history.find((record) => record.snapshots[0]?.comment === "edited prompt")?.snapshots[0].comment, "edited prompt", "resend records the edited prompt as new work");
 assert.equal(annotationQueues.list(scope).length, 1, "resend leaves unrelated queued entries untouched");
 assert.equal(annotationQueues.list(scope)[0].id, "unrelated-queued", "unrelated queued entry stays intact");
 

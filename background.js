@@ -2821,20 +2821,6 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
 }
 async function resendDoneAnnotation(tab, attemptId, entryId, comment) {
   const claim = claimedTabs.get(tab?.id);
-  const scope = claim?.sessionId;
-  if (scope && activeSendScopes.has(scope))
-    throw new Error("A send is already running for this target");
-  if (scope)
-    activeSendScopes.add(scope);
-  try {
-    return await resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment);
-  } finally {
-    if (scope)
-      activeSendScopes.delete(scope);
-  }
-}
-async function resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment) {
-  const claim = claimedTabs.get(tab?.id);
   if (!claim?.baseUrl || !claim?.sessionId)
     throw new Error("Tab is not connected to an OpenCode instance");
   const scope = claim.sessionId;
@@ -2845,82 +2831,25 @@ async function resendDoneAnnotationUnlocked(tab, attemptId, entryId, comment) {
   const dataUrl = await doneReplayStore.load(scope, attemptId, entryId);
   if (!dataUrl)
     throw new Error("Original screenshot is unavailable");
-  const targetMode = normalizeTargetMode(snapshot.targetMode);
-  const sessionId = targetMode === "subagent" ? await ensureSendTarget(claim, "subagent") : claim.sessionId;
-  if (!sessionId)
-    throw new Error("Sub target is not available");
-  if (targetMode === "subagent")
-    rememberTrackedSession(tab.id, sessionId);
-  const currentHistory = await reconcileSentHistory(scope, claim);
-  const targetBusy = currentHistory.some((item) => {
-    if (!["sent", "partial"].includes(item?.status) || !(item.targetSessionIds || []).includes(sessionId))
-      return false;
-    if (item.completedAt)
-      return false;
-    return !["done", "failed", "cancelled"].includes(item.executionStates?.[sessionId]?.state);
-  });
-  if (targetBusy)
-    throw new Error("Wait for the previous batch on this target to finish before resending");
-  const nextAttemptId = nextSendAttemptId();
-  const timestamp = Date.now();
-  const baselineActivity = await fetchSessionActivity(claim, sessionId);
-  if (baselineActivity?.missing)
-    throw new Error("This OpenCode session is gone; reconnect the panel");
-  if (typeof baselineActivity?.instanceId !== "string" || !Number.isInteger(baselineActivity.executionId))
-    throw new Error("Restart the OpenCode plugin to enable Done tracking");
-  if (["working", "queued"].includes(baselineActivity.state))
-    throw new Error("Wait until OpenCode is idle before resending to this target");
-  const targetSentAt = { [sessionId]: Date.now() };
-  const targetExecutionIds = {
-    [sessionId]: { instanceId: baselineActivity.instanceId, executionId: baselineActivity.executionId }
-  };
-  const targetTaskCounts = { [sessionId]: 1 };
-  const screenshot = {
-    mime: dataUrl.match(/^data:([^;,]+)/)?.[1] || "image/png",
-    dataUrl
-  };
   const attachment = snapshot.hasAttachment ? await doneReplayStore.load(scope, attemptId, attachmentKey(entryId)) : null;
   if (snapshot.hasAttachment && !attachment)
     throw new Error("The pasted image is unavailable.");
   const prompt = typeof comment === "string" ? comment : snapshot.comment;
-  const annotation = {
+  if (claimedTabs.get(tab.id) !== claim)
+    throw new Error("The connected chat changed. Reopen the completed annotation.");
+  const id = await annotationQueues.add(scope, {
     comment: prompt,
     page: snapshot.page,
     element: snapshot.element,
     viewport: snapshot.viewport,
+    targetMode: snapshot.targetMode,
+    waitingToSend: true,
     attachment,
-    screenshot
-  };
-  try {
-    await doneReplayStore.save(scope, nextAttemptId, entryId, dataUrl);
-    if (attachment)
-      await doneReplayStore.save(scope, nextAttemptId, attachmentKey(entryId), attachment);
-    await postJson(claim.baseUrl, "/claim", claimRequestBody(tab.id, claim.sessionId, claim));
-    await postJson(claim.baseUrl, "/annotation", {
-      ...claimRequestBody(tab.id, claim.sessionId, claim),
-      sessionId,
-      annotation
-    });
-    const history = await annotationQueues.recordAttempt(scope, {
-      attemptId: nextAttemptId,
-      timestamp,
-      status: "sent",
-      sentCount: 1,
-      totalCount: 1,
-      error: "",
-      entryIds: [entryId],
-      targetSessionIds: [sessionId],
-      targetSentAt,
-      targetExecutionIds,
-      targetTaskCounts,
-      executionStates: {},
-      snapshots: [{ ...snapshot, comment: prompt, hasScreenshot: true }]
-    });
-    return { ok: true, sent: 1, history };
-  } catch (error) {
-    await doneReplayStore.deleteAttempt(scope, nextAttemptId).catch(() => {});
-    throw error;
-  }
+    screenshot: { mime: dataUrl.match(/^data:([^;,]+)/)?.[1] || "image/png", dataUrl }
+  });
+  if (!id)
+    throw new Error("Could not queue annotation");
+  return { ok: true, waiting: 1 };
 }
 async function fetchClaimActivity(claim, tabId) {
   if (!claim?.baseUrl || !claim?.sessionId)

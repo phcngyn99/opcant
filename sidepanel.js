@@ -787,7 +787,7 @@ async function resendDone() {
     state.editingDoneId = null;
     state.editingDoneEntryId = null;
     state.editDonePrompt = "";
-    toast("success", "Annotation resent");
+    toast("success", response.waiting ? "Annotation queued" : "Annotation resent");
   } catch (error) {
     toast("error", error instanceof Error ? error.message : "Could not resend annotation");
   } finally {
