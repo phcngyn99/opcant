@@ -550,3 +550,7 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 - Done Resend is a full-width button under the prompt field (was small).
 - `update_queue_element` and `selection_navigate` message handlers remain in
   the background without panel UI.
+
+## 2026-11-26 — Anno Pro Max rebrand
+
+- Product name is **Anno Pro Max**. Repository, plugin install paths, package IDs, and protocol identifiers stay compatible.

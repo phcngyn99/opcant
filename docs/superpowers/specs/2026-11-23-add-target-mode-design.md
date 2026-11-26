@@ -2,7 +2,7 @@
 
 Date: 2026-11-23  
 Status: approved  
-Product: Annotate (opcant)  
+Product: Anno Pro Max (opcant)
 Baseline: v1.7.12
 
 ## Problem
@@ -32,7 +32,7 @@ without creating empty chats while they still edit or clear the queue.
 - One new session per queue item
 - Listing subagents in the chat picker
 - Launching OpenCode itself
-- Changing Claude Code bridge behavior (Annotate → OpenCode plugin path only)
+- Changing Claude Code bridge behavior (Anno Pro Max → OpenCode plugin path only)
 - Editing mode after the item is queued (v1: mode fixed at Add; remove + re-Add to change)
 
 ## Decisions (locked)

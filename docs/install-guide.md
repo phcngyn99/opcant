@@ -1,4 +1,4 @@
-# Annotate install guide
+# Anno Pro Max install guide
 
 ## 1. Load the local OpenCode plugin
 
@@ -39,7 +39,7 @@ The bundled plugin reports the app ID `opencode-chrome-annotation` and includes
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and select the checkout containing `manifest.json`.
-3. Pin **Annotate** from the Extensions menu.
+3. Pin **Anno Pro Max** from the Extensions menu.
 
 Load this checkout to use the interface covered here. The upstream store
 extension has separate settings and permissions. Reload the unpacked extension

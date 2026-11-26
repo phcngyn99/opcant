@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Annotate",
-  "short_name": "Annotate",
-  "version": "1.17.2",
-  "version_name": "1.17.2",
+  "name": "Anno Pro Max",
+  "short_name": "Anno Pro Max",
+  "version": "1.17.3",
+  "version_name": "1.17.3",
   "description": "Point at what's broken and send it to your coding agent, with screenshot and selector.",
   "homepage_url": "https://github.com/eagleeyejack/opencode-chrome-annotation-extension",
   "minimum_chrome_version": "114",
@@ -57,7 +57,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Annotate",
+    "default_title": "Anno Pro Max",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

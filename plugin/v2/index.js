@@ -246,7 +246,7 @@ export default {
       if (!parent || parent.parentID) throw httpError(404, "Parent session is closed or not available")
       const parentTitle = parent.title || parentSessionId.slice(0, 8)
       const title =
-        mode === "fork" ? `Annotate fork · ${parentTitle}`.slice(0, 120) : `Annotate sub · ${parentTitle}`.slice(0, 120)
+        mode === "fork" ? `Anno Pro Max fork · ${parentTitle}`.slice(0, 120) : `Anno Pro Max sub · ${parentTitle}`.slice(0, 120)
       const directory = parent.location?.directory || parent.directory || ctx.location.directory
       let created = null
       if (mode === "fork") {

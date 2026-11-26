@@ -1,4 +1,4 @@
-# opcant OpenCode plugin
+# Anno Pro Max OpenCode plugin
 
 The bundled plugin connects the Chrome extension to a local OpenCode chat. The
 current extension workflow uses the OpenCode 2 entry point at `v2/index.js`.

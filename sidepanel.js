@@ -728,7 +728,7 @@ function versionNode() {
   return panelVersion ? h("small", {
     className: "panel-version",
     text: `v${panelVersion}`,
-    attrs: { "aria-label": `Annotate version ${panelVersion}` }
+    attrs: { "aria-label": `Anno Pro Max version ${panelVersion}` }
   }) : null;
 }
 
@@ -1556,7 +1556,7 @@ async function reloadPage() {
 }
 
 function syncActivityTitle() {
-  const base = "Annotate";
+  const base = "Anno Pro Max";
   const stateName = state.claim ? state.activity?.state : null;
   const suffix = stateName === "working"
     ? " · working"

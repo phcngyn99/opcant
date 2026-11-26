@@ -134,8 +134,8 @@ If no test runner for plugin, skip automated fail and use manual curl after serv
 Behavior:
 
 1. `refreshSession(parent)` — must exist and not be a child.
-2. `mode === "fork"`: create full session in same directory; title like `Annotate fork · <short parent>`; if fork-with-transcript API exists use it; else create empty + caller posts annotations.
-3. `mode === "subagent"`: create child with `parentID = parent`; title like `Annotate sub · <short parent>`.
+2. `mode === "fork"`: create full session in same directory; title like `Anno Pro Max fork · <short parent>`; if fork-with-transcript API exists use it; else create empty + caller posts annotations.
+3. `mode === "subagent"`: create child with `parentID = parent`; title like `Anno Pro Max sub · <short parent>`.
 4. `remember` new session only if it should appear in picker (fork yes, subagent no — subagent has parentID so existing remember() already skips children… **verify** `remember` skips `parentID`; do not force-add children into `sessions` map used by `/sessions`).
 5. Return `{ sessionId }`.
 

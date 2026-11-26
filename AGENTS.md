@@ -1,7 +1,7 @@
-# AGENTS.md — opcant (product: Annotate)
+# AGENTS.md — opcant (product: Anno Pro Max)
 
 Chrome MV3 side panel and OpenCode plugin. Product name in the UI is
-**Annotate**. Annotate an element or area on the page, then send the cropped
+**Anno Pro Max**. Annotate an element or area on the page, then send the cropped
 screenshot and context to a local OpenCode chat.
 
 Long-lived decisions live in [MEMORY.md](MEMORY.md). Read it before changing

@@ -414,7 +414,7 @@ async function injectConnectionOverlay(tabId, openQueue = false) {
           overlay.appendChild(label2);
           const button = document.createElement("button");
           button.type = "button";
-          button.textContent = "Annotate";
+          button.textContent = "Anno Pro Max";
           button.style.cssText = [
             "border:0",
             "border-radius:999px",
@@ -711,7 +711,7 @@ function sessionPickerScript(items, context, currentSessionId) {
       attrs: { "data-role": "label" }
     });
     const annotate = h("button", {
-      text: "Annotate",
+      text: "Anno Pro Max",
       style: STYLE.annotate,
       attrs: { type: "button" },
       on: {
@@ -1538,8 +1538,8 @@ function activityBadge(tabId, activity) {
   };
   if (chrome.action?.setTitle) {
     const title = activity?.state
-      ? `Annotate — ${labels[activity.state] || activity.state}`
-      : "Annotate";
+      ? `Anno Pro Max — ${labels[activity.state] || activity.state}`
+      : "Anno Pro Max";
     chrome.action.setTitle({ tabId, title }).catch(() => {});
   }
 }

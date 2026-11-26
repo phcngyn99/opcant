@@ -1,4 +1,4 @@
-# Annotate
+# Anno Pro Max
 
 Chrome side panel for OpenCode. Pick a chat, annotate the page, send cropped
 screenshots and context into that session.
@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.17.2**.
+Current extension version: **1.17.3**.
 
 Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
 Each image adds a numbered pill at the cursor and travels with the original screenshot;
@@ -59,7 +59,7 @@ styles for the picked element or a row selected while browsing the tree.
    `~/.config/opencode/opencode.jsonc`. Restart OpenCode and open a chat.
 
 3. `chrome://extensions` → Developer mode → **Load unpacked** → this checkout.
-   Pin **Annotate**.
+   Pin **Anno Pro Max**.
 
 Full checks: [docs/install-guide.md](docs/install-guide.md).  
 Privacy: [docs/privacy.html](docs/privacy.html).
