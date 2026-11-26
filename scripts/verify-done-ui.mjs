@@ -59,6 +59,7 @@ const renderWaiting = vm.runInNewContext(panel.slice(
   h: (tag, options, children) => ({ tag, ...options, children }),
   icon: (name) => name,
   entryPromptText: (entry) => entry.comment,
+  motionCardAttrs: () => ({}),
   queueCommentNode: (entry) => ({ editable: true, text: entry.comment }),
   queueTargetModeLabel: () => "Main",
   state: { pending: false }
@@ -85,5 +86,26 @@ const completed = Array.from({ length: 12 }, (_, index) => ({ completedAt: index
 assert.deepEqual(Array.from(recentDoneRecords(completed), (record) => record.completedAt),
   [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
 assert.equal(completed[0].completedAt, 1, "Done sorting leaves stored order intact");
+
+const animateTaskMoves = vm.runInNewContext(panel.slice(
+  panel.indexOf("function visibleMotionCards("), panel.indexOf("function flySendPlane(")
+) + "\nanimateTaskMoves");
+const movements = [];
+const card = (section, id, visible = true) => ({
+  dataset: { motionSection: section, motionIds: JSON.stringify([id]) },
+  getClientRects: () => visible ? [{}] : [],
+  getBoundingClientRect: () => ({ left: 20, top: 170 }),
+  animate: (frames) => movements.push(frames[0].transform)
+});
+const positions = new Map([
+  ["sent", { section: "todo", rect: { left: 20, top: 70 } }],
+  ["done", { section: "progress", rect: { left: 20, top: 110 } }],
+  ["same", { section: "progress", rect: { left: 20, top: 110 } }]
+]);
+animateTaskMoves({ querySelectorAll: () => [
+  card("progress", "sent"), card("done", "done"),
+  card("progress", "same"), card("done", "same", false)
+] }, positions);
+assert.deepEqual(movements, ["translate(0px, -100px)", "translate(0px, -60px)"]);
 
 console.log("Done UI assertions passed");

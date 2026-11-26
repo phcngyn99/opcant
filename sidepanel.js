@@ -391,7 +391,8 @@ async function reselectElement() {
   }
 }
 
-async function sendQueue() {
+async function sendQueue(event) {
+  const launchPlane = event?.currentTarget?.classList.contains("send");
   if (state.pending)
     return;
   if (!todoEntries().length) {
@@ -407,6 +408,8 @@ async function sendQueue() {
       return;
     await loadQueueShots();
     const previews = { ...state.queueShots };
+    if (launchPlane)
+      flySendPlane();
     const response = await sendPanelMessage({ type: "send_queued_annotations" });
     for (const entry of response?.history?.snapshots?.slice(0, response.sent) || []) {
       if (previews[entry.id])
@@ -844,7 +847,7 @@ function doneNode() {
   for (const attempt of done) {
     const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
     const editing = state.editingDoneId === attempt.attemptId;
-    const row = h("div", { className: "history-item done-item" }, [
+    const row = h("div", { className: "history-item done-item", attrs: motionCardAttrs("done", attempt.entryIds) }, [
       !editing && snapshots.length ? doneEditButton(attempt, snapshots[0]) : h("span"),
       h("div", { className: "history-content" }, [
         h("div", { className: "history-summary", text: historySummary(snapshots, attempt.totalCount) }),
@@ -1163,7 +1166,7 @@ function queueDismissNode(entry, index) {
 }
 
 function queueItemNode(entry, index) {
-  return h("div", { className: "queue-item" }, [
+  return h("div", { className: "queue-item", attrs: motionCardAttrs("todo", [entry.id]) }, [
     queueShotNode(entry, index),
     h("div", { className: "queue-content" }, [
       queueCommentNode(entry, index),
@@ -1336,6 +1339,7 @@ function historyItemNode(attempt, working) {
   };
   return h("div", {
     className: `history-item ${status}${expandable ? " expandable" : ""}`,
+    attrs: status === "failed" ? undefined : motionCardAttrs("progress", attempt.entryIds),
     on: expandable ? { click: (event) => { if (!event.target.closest("button, a, .sent-details")) toggle(); } } : undefined
   }, [
     historyMarkNode(status, working, badge),
@@ -1356,7 +1360,7 @@ function historyItemNode(attempt, working) {
 
 function waitingItemNode(entry, index) {
   const summary = entryPromptText(entry);
-  return h("div", { className: "history-item" }, [
+  return h("div", { className: "history-item", attrs: motionCardAttrs("progress", [entry.id]) }, [
     h("div", { className: "history-mark queued" }, [icon("clock")]),
     h("div", { className: "history-content" }, [
       queueCommentNode(entry, index),
@@ -1743,6 +1747,62 @@ function buildUI() {
 
 const FOCUSABLE = "button, input, textarea";
 
+function motionCardAttrs(section, ids = []) {
+  return { "data-motion-section": section, "data-motion-ids": JSON.stringify(ids) };
+}
+
+function visibleMotionCards(root) {
+  return Array.from(root.querySelectorAll("[data-motion-section]"))
+    .filter((node) => node.getClientRects().length);
+}
+
+function taskPositions() {
+  const positions = new Map();
+  for (const card of visibleMotionCards(app)) {
+    const rect = card.getBoundingClientRect();
+    for (const id of JSON.parse(card.dataset.motionIds))
+      positions.set(id, { section: card.dataset.motionSection, rect });
+  }
+  return positions;
+}
+
+function animateTaskMoves(ui, previous) {
+  for (const card of visibleMotionCards(ui)) {
+    const section = card.dataset.motionSection;
+    const source = JSON.parse(card.dataset.motionIds).map((id) => previous.get(id)).find((position) =>
+      position && ((section === "progress" && position.section === "todo") ||
+        (section === "done" && position.section === "progress"))
+    );
+    if (!source)
+      continue;
+    const { top, left } = card.getBoundingClientRect();
+    const x = source.rect.left - left;
+    const y = source.rect.top - top;
+    card.animate([
+      { transform: `translate(${x}px, ${y}px)`, opacity: 0.65 },
+      { transform: "translateY(4px)", opacity: 1, offset: 0.84 },
+      { transform: "translateY(0)", opacity: 1 }
+    ], { duration: 380, easing: "cubic-bezier(.2,.65,.35,1)" });
+  }
+}
+
+function flySendPlane() {
+  const button = app.querySelector(".send-bar .send");
+  if (!button || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return;
+  const rect = button.getBoundingClientRect();
+  const plane = h("div", { className: "send-flight", attrs: { "aria-hidden": "true" } }, [icon("send", 24)]);
+  plane.style.left = `${rect.left + rect.width / 2}px`;
+  plane.style.top = `${rect.top + rect.height / 2}px`;
+  app.appendChild(plane);
+  const flight = plane.animate([
+    { transform: "translate(-50%, -50%) scale(.65)", opacity: 0 },
+    { transform: "translate(12px, -40px) scale(1.1)", opacity: 1, offset: 0.22 },
+    { transform: "translate(160px, -200px) rotate(-18deg) scale(.7)", opacity: 0 }
+  ], { duration: 620, easing: "cubic-bezier(.25,.55,.4,1)" });
+  flight.finished.then(() => plane.remove(), () => plane.remove());
+}
+
 function render() {
   const active = document.activeElement;
   let focusIndex = -1;
@@ -1763,6 +1823,8 @@ function render() {
   const view = state.claim ? "chat" : "picker";
   const viewChanged = state.lastView != null && state.lastView !== view;
   state.lastView = view;
+  const previousTasks = !viewChanged && view === "chat" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? taskPositions() : null;
   const ui = buildUI();
   if (viewChanged) {
     const direction = view === "chat" ? "view-chat" : "view-picker";
@@ -1772,9 +1834,14 @@ function render() {
         ui.classList.remove("view-anim", direction);
     }, 260);
   }
-  app.replaceChildren(ui);
+  if (app.querySelector(".send-flight"))
+    app.firstElementChild.replaceWith(ui);
+  else
+    app.replaceChildren(ui);
   if (document.scrollingElement)
     document.scrollingElement.scrollTop = scrollTop;
+  if (previousTasks?.size)
+    animateTaskMoves(ui, previousTasks);
   const focusDoneEdit = state.focusDoneEdit;
   if (focusDoneEdit) {
     state.focusDoneEdit = false;
