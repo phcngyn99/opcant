@@ -1479,8 +1479,14 @@ async function submitPanelAnnotation(tabId, message) {
     throw new Error("The connected chat changed. Start annotation again.");
   const comment = typeof message.comment === "string" ? message.comment.trim() : "";
   const attachment = message.attachment ?? null;
-  if (attachment !== null && (typeof attachment !== "string" || attachment.length > Math.ceil(2 * 1024 * 1024 / 3) * 4 + 32 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(attachment)))
-    throw new Error("Paste a PNG, JPEG, or WebP image up to 2 MB.");
+  const validImage = (dataUrl) => typeof dataUrl === "string" &&
+    dataUrl.length <= Math.ceil(2 * 1024 * 1024 / 3) * 4 + 32 &&
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(dataUrl);
+  if (attachment !== null && !validImage(attachment) &&
+    (!Array.isArray(attachment) || attachment.length < 1 || attachment.length > 3 ||
+      !attachment.every((image) => Number.isSafeInteger(image?.number) && image.number > 0 && validImage(image.dataUrl)) ||
+      new Set(attachment.map((image) => image.number)).size !== attachment.length))
+    throw new Error("Paste up to 3 PNG, JPEG, or WebP images up to 2 MB each.");
   session.saving = true;
   try {
     await session.capture;
@@ -1767,7 +1773,7 @@ function createDoneReplayStore() {
     const transaction = db.transaction("screenshots", "readonly");
     const done = transactionDone(transaction);
     const [result] = await Promise.all([requestValue(transaction.objectStore("screenshots").get(key(scope, attemptId, entryId))), done]);
-    return typeof result?.dataUrl === "string" ? result.dataUrl : null;
+    return typeof result?.dataUrl === "string" || Array.isArray(result?.dataUrl) ? result.dataUrl : null;
   }
   async function deleteRow(scope, attemptId, entryId) {
     const db = await database();
@@ -1929,7 +1935,8 @@ function createAnnotationQueueStore() {
       comment,
       targetMode: normalizeTargetMode(entry.targetMode),
       waitingToSend: entry.waitingToSend === true,
-      hasAttachment: entry.hasAttachment === true || typeof entry.attachment === "string",
+      hasAttachment: entry.hasAttachment === true || typeof entry.attachment === "string" ||
+        (Array.isArray(entry.attachment) && entry.attachment.length > 0),
       element: entry.element || null,
       elementStack: Array.isArray(entry.elementStack)
         ? entry.elementStack.filter((item) => item && typeof item === "object")

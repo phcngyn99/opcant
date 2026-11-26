@@ -67,6 +67,37 @@ function pass(name) {
 }
 
 {
+  const siblings = [new FakeElement("div"), new FakeElement("div")];
+  const highlighted = [];
+  const visited = [];
+  const keyboard = {
+    done: false,
+    lockedRect: {},
+    treeOpen: true,
+    mention: { page: false },
+    mentionMatches: siblings,
+    activeMentionIndex: -1,
+    previewMention: (element) => highlighted.push(element),
+    markMentionBranch() {},
+    relock: (direction) => visited.push(direction)
+  };
+  const start = selectionSrc.indexOf("  function onKeyDown(");
+  const end = selectionSrc.indexOf("  function onScroll(", start);
+  vm.runInNewContext(selectionSrc.slice(start, end), keyboard);
+  const press = (key) => keyboard.onKeyDown({ key, preventDefault() {}, stopImmediatePropagation() {} });
+  press("ArrowDown");
+  press("ArrowDown");
+  press("ArrowUp");
+  assert.deepEqual(highlighted, [siblings[0], siblings[1], siblings[0]]);
+  assert.deepEqual(visited, []);
+  keyboard.mention = null;
+  press("ArrowUp");
+  press("ArrowDown");
+  assert.deepEqual(visited, ["grow", "shrink"]);
+  pass("arrow keys navigate same-tag siblings during a mention and parent or child outside it");
+}
+
+{
   const el = new FakeElement("button", { id: "submit" });
   assert.equal(buildSelector(el), "#submit");
   pass("element with id uses the id selector");

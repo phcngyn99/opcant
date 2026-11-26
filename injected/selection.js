@@ -298,8 +298,35 @@
         border-radius: var(--radius-element);
         background: var(--color-background-muted);
       }
-      .pasted-image { display: flex; align-items: center; gap: var(--spacing-2); margin-block-start: var(--spacing-2); }
-      .pasted-image img { max-width: 8rem; max-height: 5rem; object-fit: contain; border-radius: var(--radius-inner); }
+      .pasted-image {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--spacing-1);
+        margin-block-start: var(--spacing-2);
+        padding: var(--spacing-1) var(--spacing-2);
+        border-radius: var(--radius-element);
+        background: var(--color-background-purple);
+        color: var(--color-text-purple);
+        font-size: var(--font-size-sm);
+      }
+      .pasted-images { display: flex; flex-wrap: wrap; gap: var(--spacing-1); }
+      .pasted-image img {
+        width: 1.25rem;
+        height: 1.25rem;
+        object-fit: cover;
+        border-radius: var(--radius-inner);
+      }
+      .pasted-image button {
+        min-height: 24px;
+        min-width: 24px;
+        padding: 0;
+        background: transparent;
+        color: inherit;
+      }
+      .pasted-image button:focus-visible {
+        outline: 2px solid var(--color-icon-purple);
+        outline-offset: -2px;
+      }
       .note-field { position: relative; }
       .page-mention-status { color: var(--color-text-secondary); font-size: var(--font-size-sm); margin-block-start: var(--spacing-1); }
       .mention-layer {
@@ -325,7 +352,7 @@
         box-decoration-break: clone;
       }
       .mention-mirror mark::after {
-        content: attr(data-token);
+        content: attr(data-label);
         position: absolute;
         inset: 0;
         color: var(--color-on-accent);
@@ -333,6 +360,12 @@
         text-align: center;
         white-space: nowrap;
       }
+      .mention-mirror mark[data-image] {
+        --image-pill-fill: color-mix(in srgb, var(--color-icon-purple) 25%, var(--color-background-muted));
+        background: var(--image-pill-fill);
+        box-shadow: 0 0 0 1px var(--image-pill-fill);
+      }
+      .mention-mirror mark[data-image]::after { color: var(--color-text-purple); }
       textarea::placeholder { color: var(--color-text-secondary); }
       textarea:focus-visible {
         outline: none;
@@ -543,10 +576,7 @@
           <div class="mention-layer" aria-hidden="true"><div class="mention-mirror"></div></div>
         </div>
         <div class="page-mention-status" role="status" hidden>Click an element on the page</div>
-        <div class="pasted-image" hidden>
-          <img alt="Pasted image">
-          <button type="button" title="Remove pasted image" aria-label="Remove pasted image">×</button>
-        </div>
+        <div class="pasted-images" hidden></div>
         <p class="error" role="alert" hidden></p>
         <div class="actions">
           <div class="add-split is-disabled" data-mode="main">
@@ -609,17 +639,47 @@
   const mentionDetail = ui.querySelector(".mention-detail");
   let inspectedElement = null;
   const comment = ui.querySelector("textarea");
-  const pastedImage = ui.querySelector(".pasted-image");
-  const pastedPreview = pastedImage.querySelector("img");
-  let attachment = null;
+  const pastedImages = ui.querySelector(".pasted-images");
+  const attachments = new Map();
+  const imageLabel = (number) => `IMG #${number}`;
+  const imageToken = (number) => `[${imageLabel(number)}]`;
+  let nextImageNumber = 1;
   let pendingImage = null;
-  function setAttachment(dataUrl) {
-    attachment = dataUrl;
-    pastedImage.hidden = !dataUrl;
-    if (dataUrl)
-      pastedPreview.src = dataUrl;
-    else
-      pastedPreview.removeAttribute("src");
+  function renderAttachments() {
+    for (const number of attachments.keys()) {
+      if (!comment.value.includes(imageToken(number)))
+        attachments.delete(number);
+    }
+    pastedImages.replaceChildren();
+    pastedImages.hidden = !attachments.size;
+    for (const [number, dataUrl] of attachments) {
+      const label = imageLabel(number);
+      const pill = document.createElement("div");
+      pill.className = "pasted-image";
+      const image = document.createElement("img");
+      image.alt = "";
+      image.src = dataUrl;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.title = `Remove ${label}`;
+      remove.setAttribute("aria-label", remove.title);
+      remove.textContent = "×";
+      remove.addEventListener("click", () => {
+        if (saving)
+          return;
+        const token = imageToken(number);
+        const start = comment.value.indexOf(token);
+        if (start !== -1)
+          comment.setRangeText("", start, start + token.length, "preserve");
+        attachments.delete(number);
+        renderAttachments();
+        updateMention();
+        renderMentionPills();
+        comment.focus({ preventScroll: true });
+      });
+      pill.append(image, label, remove);
+      pastedImages.append(pill);
+    }
     syncAddControls();
     placeComposer();
   }
@@ -685,7 +745,7 @@
     closeModeMenu();
   }
   function syncAddControls() {
-    const hasNote = Boolean(comment.value.trim() || attachment);
+    const hasNote = Boolean(comment.value.trim() || attachments.size);
     const canMode = !!lockedRect && !saving;
     const canAdd = canMode && hasNote && !pendingImage;
     add.disabled = !canAdd;
@@ -866,6 +926,7 @@
   let composerDrag = null;
   let mention = null;
   let mentionMatches = [];
+  let activeMentionIndex = -1;
   let treeOpen = false;
   let hoveredMention = null;
 
@@ -957,8 +1018,10 @@
         depth++;
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = child.localName;
-      button.title = mention ? `Mention ${child.localName}` : `Inspect ${child.localName}`;
+      const siblings = Array.from(child.parentElement.children).filter((element) => element.localName === child.localName);
+      const label = siblings.length > 1 ? `${child.localName} #${siblings.indexOf(child) + 1}` : child.localName;
+      button.textContent = label;
+      button.title = mention ? `Mention ${label}` : `Inspect ${label}`;
       button.toggleAttribute("data-branch", child.childElementCount > 0);
       button.style.setProperty("--depth", depth);
       button.addEventListener("click", () => {
@@ -1031,9 +1094,20 @@
     mentionDetail.style.top = `${below + mentionDetail.offsetHeight <= innerHeight - 12 ? below : Math.max(12, rect.top - mentionDetail.offsetHeight - 8)}px`;
   }
   const mentionToken = /(^|[\s([{])(@{1,2}[a-z][a-z0-9-]*)(?![\w-])/g;
+  function* promptPills() {
+    const tokens = new RegExp(`${mentionToken.source}|\\[IMG #(\\d+)\\]`, "g");
+    for (const match of comment.value.matchAll(tokens)) {
+      const imageNumber = match[3];
+      const token = imageNumber ? match[0] : match[2];
+      if (imageNumber ? !attachments.has(Number(imageNumber)) : !mentionReferences.has(token))
+        continue;
+      const start = match.index + (match[1]?.length || 0);
+      yield { token, imageNumber, start, end: start + token.length };
+    }
+  }
   function renderMentionPills() {
     mentionMirror.replaceChildren();
-    if (!mentionReferences.size)
+    if (!mentionReferences.size && !attachments.size)
       return;
     const style = getComputedStyle(comment);
     for (const property of ["font", "lineHeight", "letterSpacing", "wordSpacing", "tabSize", "textIndent", "textAlign", "direction", "padding"])
@@ -1044,24 +1118,22 @@
       width: `${comment.clientWidth}px`
     });
     let offset = 0;
-    for (const match of comment.value.matchAll(mentionToken)) {
-      const token = match[2];
-      if (!mentionReferences.has(token))
-        continue;
-      const start = match.index + match[1].length;
+    for (const { token, imageNumber, start, end } of promptPills()) {
       mentionMirror.append(comment.value.slice(offset, start));
       const pill = document.createElement("mark");
       pill.dataset.token = token;
+      pill.dataset.label = imageNumber ? imageLabel(imageNumber) : token.replace(/^@@?/, "");
+      pill.toggleAttribute("data-image", Boolean(imageNumber));
       pill.textContent = token;
       mentionMirror.append(pill);
-      offset = start + token.length;
+      offset = end;
     }
     mentionMirror.append(comment.value.slice(offset));
   }
   function mentionAtPoint(event) {
     if (!pickedElement?.isConnected || saving || mention)
       return null;
-    for (const pill of mentionMirror.querySelectorAll("mark")) {
+    for (const pill of mentionMirror.querySelectorAll("mark:not([data-image])")) {
       if (!Array.from(pill.getClientRects()).some((line) =>
         event.clientX >= line.left && event.clientX < line.right &&
         event.clientY >= line.top && event.clientY < line.bottom))
@@ -1107,6 +1179,7 @@
     const token = mentionLabel(element, start, mention.page);
     comment.setRangeText(`${token} `, start, end, "end");
     mention = null;
+    activeMentionIndex = -1;
     previewMention(null);
     setTreeOpen(false);
     syncAddControls();
@@ -1323,11 +1396,14 @@
     composerPosition = null;
     selectionStack.length = 0;
     mention = null;
+    activeMentionIndex = -1;
     setTreeOpen(false);
     pick = null;
     comment.value = "";
     pendingImage = null;
-    setAttachment(null);
+    attachments.clear();
+    nextImageNumber = 1;
+    renderAttachments();
     mentionReferences.clear();
     renderMentionPills();
     showError("");
@@ -1359,7 +1435,7 @@
   }
   async function save(event) {
     event.preventDefault();
-    if (saving || pendingImage || pointer?.moving || !pick || (!comment.value.trim() && !attachment))
+    if (saving || pendingImage || pointer?.moving || !pick || (!comment.value.trim() && !attachments.size))
       return;
     saving = true;
     mention = null;
@@ -1378,7 +1454,7 @@
       const response = await runtimeSend({
         type: "panel_submit_annotation",
         comment: serializeNote(),
-        attachment,
+        attachment: attachments.size ? Array.from(attachments, ([number, dataUrl]) => ({ number, dataUrl })) : null,
         targetMode: currentTargetMode()
       });
       if (!response?.ok)
@@ -1422,6 +1498,7 @@
       event.stopImmediatePropagation();
       if (treeOpen || mention) {
         mention = null;
+        activeMentionIndex = -1;
         previewMention(null);
         setTreeOpen(false);
         comment.focus({ preventScroll: true });
@@ -1434,11 +1511,24 @@
       return;
     }
     if (lockedRect && (event.key === "ArrowUp" || event.key === "ArrowDown")
-      && (event.altKey || event.target !== comment)
       && !event.ctrlKey
-      && !event.metaKey) {
+      && !event.metaKey
+      && !event.shiftKey) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (mention && !event.altKey) {
+        if (!mention.page && treeOpen && mentionMatches.length) {
+          const count = mentionMatches.length;
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          activeMentionIndex = activeMentionIndex === -1
+            ? (step === 1 ? 0 : count - 1)
+            : (activeMentionIndex + step + count) % count;
+          const element = mentionMatches[activeMentionIndex];
+          previewMention(element);
+          markMentionBranch(element);
+        }
+        return;
+      }
       relock(event.key === "ArrowUp" ? "grow" : "shrink");
       return;
     }
@@ -1617,6 +1707,9 @@
   childButton.addEventListener("click", () => relock("shrink"));
   function updateMention() {
     const wasMentioning = Boolean(mention);
+    if (activeMentionIndex !== -1)
+      previewMention(null);
+    activeMentionIndex = -1;
     mention = readMention();
     if (mention || wasMentioning)
       setTreeOpen(Boolean(mention && !mention.page));
@@ -1627,24 +1720,25 @@
     showMentionHover(null);
     renderMentionPills();
   });
-  pastedPreview.addEventListener("load", placeComposer);
-  pastedImage.querySelector("button").addEventListener("click", () => {
-    if (saving)
-      return;
-    pendingImage = null;
-    setAttachment(null);
-    comment.focus({ preventScroll: true });
-  });
   comment.addEventListener("paste", (event) => {
     const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/"));
     if (!file || saving)
       return;
     event.preventDefault();
+    if (pendingImage)
+      return;
+    if (attachments.size >= 3) {
+      showError("You can paste up to 3 images per note.");
+      return;
+    }
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
       showError("Paste a PNG, JPEG, or WebP image up to 2 MB.");
       return;
     }
     const reader = new FileReader();
+    const originalNote = comment.value;
+    const pasteStart = comment.selectionStart;
+    const pasteEnd = comment.selectionEnd;
     pendingImage = reader;
     syncAddControls();
     const finish = (dataUrl) => {
@@ -1652,7 +1746,16 @@
         return;
       pendingImage = null;
       if (dataUrl) {
-        setAttachment(dataUrl);
+        while (comment.value.includes(imageToken(nextImageNumber)))
+          nextImageNumber++;
+        const number = nextImageNumber++;
+        const unchanged = comment.value === originalNote;
+        comment.setRangeText(imageToken(number), unchanged ? pasteStart : comment.selectionStart,
+          unchanged ? pasteEnd : comment.selectionEnd, unchanged ? "end" : "preserve");
+        attachments.set(number, dataUrl);
+        renderAttachments();
+        updateMention();
+        renderMentionPills();
         showError("");
       } else {
         syncAddControls();
@@ -1664,11 +1767,36 @@
     reader.readAsDataURL(file);
   });
   comment.addEventListener("input", () => {
+    if (Array.from(attachments.keys()).some((number) => !comment.value.includes(imageToken(number))))
+      renderAttachments();
     showMentionHover(null);
     updateMention();
     syncAddControls();
     placeComposer();
     renderMentionPills();
+  });
+  comment.addEventListener("beforeinput", (event) => {
+    if (event.inputType !== "deleteContentBackward" || event.isComposing || !event.cancelable)
+      return;
+    const { selectionStart, selectionEnd } = comment;
+    let start = selectionStart;
+    let end = selectionEnd;
+    let touchesPill = false;
+    for (const pill of promptPills()) {
+      const overlaps = selectionStart === selectionEnd
+        ? pill.start < selectionStart && selectionStart <= pill.end
+        : pill.start < selectionEnd && selectionStart < pill.end;
+      if (overlaps) {
+        touchesPill = true;
+        start = Math.min(start, pill.start);
+        end = Math.max(end, pill.end);
+      }
+    }
+    if (!touchesPill)
+      return;
+    event.preventDefault();
+    comment.setRangeText("", start, end, "start");
+    comment.dispatchEvent(new Event("input", { bubbles: true }));
   });
   comment.addEventListener("click", updateMention);
   comment.addEventListener("keyup", (event) => {
@@ -1678,17 +1806,12 @@
   comment.addEventListener("keydown", (event) => {
     if (event.isComposing)
       return;
-    if (mention && !mention.page && event.key === "ArrowDown" && mentionMatches.length) {
-      event.preventDefault();
-      elementList.querySelector("button")?.focus();
-      return;
-    }
     if (event.key !== "Enter" || event.shiftKey)
       return;
     event.preventDefault();
     if (mention) {
-      if (!mention.page && mentionMatches.length)
-        insertMention(mentionMatches[0]);
+      if (!mention.page && treeOpen && mentionMatches.length)
+        insertMention(mentionMatches[Math.max(0, activeMentionIndex)]);
       return;
     }
     composer.requestSubmit();

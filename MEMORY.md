@@ -476,3 +476,77 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
   grid column 1 under the prompt textarea, with Cancel (the pencil toggle)
   staying in column 2. Disabled while busy, on an empty prompt, or when the
   original screenshot is unavailable.
+
+## 2026-11-25 — movable toolbar + simplified controls (1.14.x)
+
+- Pick toolbar gained a grip and is draggable; the descendant-tree chevron on
+  element picks was restored in the same change (1c32d05).
+- Pick and Done controls were simplified (81d688c, 6317bde): fewer one-off
+  buttons, Done edit is pencil + Resend only.
+- Failed send history markers render as DOM nodes, not text markup (eb2556b).
+- Panel footer shows the extension version from the manifest (f451437).
+
+## 2026-11-25 — busy target deferral
+
+- Send delivers available Main/Sub targets and defers notes whose target chat
+  is busy or already running a batch; deferred notes stay in the queue and
+  retry automatically while the connected panel is open (9f048c9).
+
+## 2026-11-25 — working chats in the picker
+
+- The picker marks sessions with recent activity **Working** and sorts them
+  first (4fb88a1). Sourced from the plugin `/activity` map.
+
+## 2026-11-25 — page-wide mentions and Space to Pick (1.15.0)
+
+- Space in the connected panel starts Pick. In a note, `@` mentions an element
+  inside the current pick; the composer gained parent/child buttons; the note
+  stays anchored while navigating elements (0f15805, 03c7d34, 7b87235).
+- `@@` plus a click anywhere on the page mentions an element outside the
+  original selection; pills send the full selector with the note.
+
+## 2026-11-26 — multiple pasted images (1.16.x)
+
+- Up to three images (2 MB each) per Pick note, each a numbered pill at the
+  cursor. Stored as an `attachment` array of `{number, dataUrl}`; the single
+  data-url shape stays accepted for backward compatibility.
+- Plugin writes each image to the annotation dir and names numbered ones
+  `IMG #<n>.<ext>` for the chat; `BODY_LIMIT` raised 10 MB → 18 MB.
+- Resend keeps each pasted image and its original number; the done-replay
+  store accepts an array dataUrl and `entryId:attachment` keys.
+
+## 2026-11-26 — mention keyboard navigation (1.16.5, uncommitted)
+
+- While a note mentions with `@`, Up/Down highlight same-tag sibling
+  candidates and Enter inserts the highlighted one; the preview highlights on
+  the page. Outside a mention, Up/Down keep the grow/shrink selection
+  hierarchy (verified in verify-selection-hierarchy.mjs).
+
+## 2026-11-26 — Astryx theme gaps found in the preview fixture
+
+- `theme.css` scopes all tokens inside
+  `@scope ([data-astryx-theme="neutral"])`; a standalone test page must set
+  `data-astryx-theme="neutral"` on a page element or every `var(--color-*)`
+  reference resolves to nothing.
+- `--font-weight-normal/medium/semibold/bold` are referenced throughout
+  `theme.css` but never defined anywhere in `vendor/astryx/`; every weight
+  declaration silently falls back to inherited weight. Standalone pages should
+  define the four tokens at `:root`; upstream vendor should define them.
+- `--spacing-*` tokens live in `sidepanel.html`, not in `theme.css`; standalone
+  pages need their own scale or `var()` fallbacks.
+- Preview fixture `/private/tmp/opcant-add-preview/` (served on 4182) exercises
+  the in-page selection overlay; it is throwaway, not repo code.
+
+## 2026-11-26 — controls simplified again; docs realigned (1.16.5)
+
+- The panel's Selection details Grow/Shrink buttons and the queue-row re-crop
+  controls were removed in the 1.14.x control simplification. Hierarchy lives
+  in the in-page composer: ↑/↓ step buttons ("Select parent element" /
+  "Select child element") plus keyboard.
+- Shrink semantics extended: ↓ returns to the child the selection came from,
+  or the first child when the stack is empty (`nextChild()` in relock).
+  Plain ↑/↓ navigate while locked; during an active mention they move the
+  mention candidates and Alt+↑/↓ keep controlling the selection.
+- Done Resend is a full-width button under the prompt field (was small).
+- `update_queue_element` and `selection_navigate` message handlers remain in
+  the background without panel UI.

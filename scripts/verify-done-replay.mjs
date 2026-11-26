@@ -252,6 +252,11 @@ claimedTabs.set(tab, {
   extensionVersion: "test"
 });
 await sandbox.doneReplayStore.save(scope, "attempt-resend", "entry-resend", screenshot);
+const pastedImages = [
+  { number: 1, dataUrl: screenshot },
+  { number: 3, dataUrl: screenshot }
+];
+await sandbox.doneReplayStore.save(scope, "attempt-resend", "entry-resend:attachment", pastedImages);
 await annotationQueues.recordAttempt(scope, {
   attemptId: "attempt-resend",
   timestamp: 200,
@@ -267,7 +272,8 @@ await annotationQueues.recordAttempt(scope, {
     targetMode: "main",
     page: { url: "https://example.com/", title: "Example" },
     element: { selector: "#target", tag: "button" },
-    hasScreenshot: true
+    hasScreenshot: true,
+    hasAttachment: true
   }]
 });
 await annotationQueues.add(scope, {
@@ -301,6 +307,8 @@ assert.equal(resend.ok, true, "selected completed annotation resends");
 assert.equal(annotationBodies.length, 1, "resend posts one annotation");
 assert.equal(annotationBodies[0].annotation.comment, "edited prompt", "resend uses the edited prompt");
 assert.equal(annotationBodies[0].annotation.screenshot.dataUrl, screenshot, "resend uses the original screenshot");
+assert.deepEqual(JSON.parse(JSON.stringify(annotationBodies[0].annotation.attachment)), pastedImages,
+  "resend keeps each pasted image and its original number");
 assert.equal(resend.history.snapshots[0].comment, "edited prompt", "resend records the edited prompt as new work");
 assert.equal(annotationQueues.list(scope).length, 1, "resend leaves unrelated queued entries untouched");
 assert.equal(annotationQueues.list(scope)[0].id, "unrelated-queued", "unrelated queued entry stays intact");

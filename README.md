@@ -6,30 +6,33 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.15.0**.
+Current extension version: **1.16.5**.
 
-Paste one PNG, JPEG, or WebP image (up to 2 MB) into a Pick note.
-It travels with the original screenshot. Restart OpenCode after updating the plugin.
+Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
+Each image adds a numbered pill at the cursor and travels with the original screenshot;
+the chat receives them as `IMG #1`, `IMG #2`, `IMG #3`.
+Restart OpenCode after updating the plugin.
 
 The chat picker marks active sessions as **Working** and lists them first.
 
 Press Space in the connected side panel to start Pick. In a note, type `@`
-to mention an element inside the current pick. Type `@@` and click anywhere
+to mention an element inside the current pick. Use Up and Down to highlight
+elements, then press Enter to insert the highlighted mention. Type `@@` and click anywhere
 on the page to mention another element while keeping the original selection.
 
-In the Pick composer, use the Up and Down buttons to select the parent or a child.
+In the Pick composer, the Up and Down step buttons select the parent or a
+child — Down returns to the child you came from, or the first child.
 
 Send delivers available Main and Sub groups independently. Notes for a busy
 target stay queued and retry automatically while the connected panel is open.
 
 After picking a target, expand **Selection details** for the page URL, selector, DOM
 path, role, text, and viewport bounds when available. While the target is locked,
-`Alt+↑` grows the selection to the parent element and `Alt+↓` shrinks back down the
-visited chain (plain `↑`/`↓` work when focus is outside the comment field). The crop, selector, DOM path, and
-bounds follow the current selection.
-
-Queued element annotations can be re-cropped to a parent or an earlier element from
-the queue row. If the page has changed, the entry is left untouched.
+`↑` grows the selection to the parent element and `↓` selects the child you came
+from, or the first child — climbs stop at the page root. While a note mention is
+active, `↑`/`↓` move through the mention candidates and `Alt+↑`/`Alt+↓` keep
+controlling the selection. The crop, selector, DOM path, and bounds follow the
+current selection.
 
 The annotation queue, in-progress items, and done history survive a browser
 restart. Data is removed when the user clears or deletes it, or automatically
@@ -93,7 +96,7 @@ The extension cannot start OpenCode itself.
    expand for image + full prompt.
 7. **Done** keeps each sent batch until all target sessions report completion.
    Edit a completed prompt with the pencil, then resend it with its original
-   screenshot using the small **Resend** button under the prompt field. The
+   screenshot using the **Resend** button under the prompt field. The
    main **Send** button stays on the queue.
    Send waits when the target chat is busy or the same target has a running
    batch; queued notes stay available until it is idle.
@@ -101,7 +104,7 @@ The extension cannot start OpenCode itself.
 While picking, the panel shows a centered **Done** button. Composer and mode
 menu clamp to the viewport on small screens. To do and In progress have
 chevrons, plain counts, and **Clear**. Failed sends keep unsent items for
-retry. Annotate uses dark mode.
+retry. Dark is the default; the footer theme button switches light and dark.
 
 ## Develop
 
@@ -110,6 +113,8 @@ for file in background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js inje
   node --check "$file" || exit 1
 done
 node scripts/verify-send-loss-proof.mjs
+node scripts/verify-done-replay.mjs
+node scripts/verify-selection-hierarchy.mjs
 python3 -m http.server 4180
 ```
 

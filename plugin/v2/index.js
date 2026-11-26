@@ -10,7 +10,7 @@ const PORT_START = 39240
 const PORT_END = 39260
 const HOST = "127.0.0.1"
 const CLAIM_TTL_MS = 5 * 60 * 1000
-const BODY_LIMIT = 10 * 1024 * 1024
+const BODY_LIMIT = 18 * 1024 * 1024
 const MAX_SESSIONS = 200
 const SCREENSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const CLOSE_GRACE_MS = 2000
@@ -336,12 +336,19 @@ export default {
       await refreshSession(sessionID)
       const text = annotationPrompt(annotation)
       const files = []
-      for (const dataUrl of [annotation.screenshot?.dataUrl, annotation.attachment].filter(Boolean)) {
+      const images = Array.isArray(annotation.attachment)
+        ? annotation.attachment
+        : [{ dataUrl: annotation.attachment }]
+      for (const { dataUrl, number } of [{ dataUrl: annotation.screenshot?.dataUrl }, ...images]) {
+        if (!dataUrl) continue
         const { mime, bytes } = imageData(dataUrl)
         const filename = `${Date.now()}-${randomUUID().slice(0, 8)}-${filenamePart(annotation.page?.title || annotation.element?.tag)}.${IMAGE_TYPES[mime]}`
         const filePath = join(annotationDir, filename)
         await writeFile(filePath, bytes, { mode: 0o600 })
-        files.push({ uri: pathToFileURL(filePath).href, name: filename })
+        files.push({
+          uri: pathToFileURL(filePath).href,
+          name: Number.isSafeInteger(number) ? `IMG #${number}.${IMAGE_TYPES[mime]}` : filename
+        })
       }
       lastAnnotation = { ok: null, sessionId: sessionID, phase: "received", time: new Date().toISOString() }
       const prior = activities.get(sessionID)

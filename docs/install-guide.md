@@ -51,7 +51,8 @@ after changing browser code.
    extension icon or press **Alt+Shift+A**.
 2. Under **Connect to a chat**, **click a session row** to connect this tab.
    That is how you open/link a chat from the extension UI. Refresh the list if
-   needed. **Pick** starts selection mode and may ask for site access. Chrome
+   needed. Press **Space** in the connected panel to start **Pick**; the button
+   also works. Pick may ask for site access. Chrome
    needs screenshot access to capture the page.
 3. Click an element or choose **Full screen** for the entire
    visible tab. Choose **Free form** to capture a rectangle.
@@ -59,7 +60,14 @@ after changing browser code.
    rectangle to move it. To pick an element with the keyboard, **Tab** to a
    page control and press **Enter**.
 4. Write in the on-page note box. **Full screen** places it at bottom center.
-   The composer title is the short tag (or Full screen / Area size); hover for
+   Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into the note —
+   each becomes a numbered pill such as `IMG #1` at the cursor; the pill's
+   **×** removes it. Type `@` to mention an element inside the current pick:
+   the descendant tree opens, **↑**/**↓** highlight candidates (Enter inserts
+   the highlighted one), and type an optional tag, ID, or class to filter.
+   Type `@@` and click anywhere on the page to mention an element outside the
+   original selection. Hover a mention pill to highlight the element on the
+   page. The composer title is the short tag (or Full screen / Area size); hover for
    the full CSS selector. Next to **Add**, the chevron chooses **Main**
    (default) or **Sub** even before you type a note. **Add** / **Enter** queues
    only when the note is non-empty. Sub sessions are created when you **Send**,
@@ -85,14 +93,18 @@ Menus and controls:
 - Click a **In progress** row to expand image + full prompt. Collapsed row shows the
   prompt with ellipsis. **×** clears that send record.
 - **Done** holds a sent batch after every target chat reports completion. Use
-  the pencil to edit one prompt, then the small **Resend** button under the
+  the pencil to edit one prompt, then the **Resend** button under the
   prompt field sends it with its original screenshot. The main **Send** button
   always acts on the queue. **Esc** or the card’s **×** cancels editing. Outside edit mode, **×** clears the Done record.
-- While a pick target is locked, `Alt+↑` grows the selection to the parent
-  element and `Alt+↓` selects the previous child or the first child.
+- While a pick target is locked, **↑** grows the selection to the parent
+  element and **↓** selects the child you came from, or the first child.
+  Climbs stop at the page root. The step buttons beside the note do the same.
+  While a note mention is active, **↑**/**↓** move through the mention
+  candidates and **Alt+↑**/**Alt+↓** keep controlling the selection.
 - Send delivers available Main and Sub groups independently. Notes waiting
   on a busy target retry automatically while the connected panel is open.
-- The panel and page controls use dark mode.
+- Dark is the default. The theme button in the panel footer switches the panel
+  and page controls between light and dark.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
   at `chrome://extensions/shortcuts`.
 
@@ -106,7 +118,9 @@ its loopback port. Check that the claim names the chat you picked and that
 `lastAnnotation.ok` is `true` after sending.
 
 OpenCode receives the comment, page URL and title, viewport size, target
-coordinates, and the screenshot attachment. Element captures also include the
+coordinates, and the screenshot attachment. Pasted images arrive as numbered
+attachments named `IMG #1`, `IMG #2`, `IMG #3` and are written next to the
+screenshot. Element captures also include the
 selector, tag, role, visible text, and ARIA label when available. Area captures
 identify a viewport rectangle. The status chip shows queued, working, finished,
 failed, or cancelled. A header reload control appears when the run finishes

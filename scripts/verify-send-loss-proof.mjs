@@ -718,8 +718,11 @@ function historyJson(tabId) {
 {
   const tab = 190;
   setClaim(tab, "sess-pasted-image");
-  const attachment = "data:image/png;base64,AAAB";
-  const id = await seedEntry(tab, "Use this image", { attachment });
+  const attachment = [
+    { number: 1, dataUrl: "data:image/png;base64,AAAB" },
+    { number: 3, dataUrl: "data:image/jpeg;base64,AAAC" }
+  ];
+  const id = await seedEntry(tab, "Compare [IMG #1] and [IMG #3]", { attachment });
   const queued = annotationQueues.list(scopeOf(tab)).find((entry) => entry.id === id);
   assert.equal(queued.hasAttachment, true);
   assert.equal(queued.attachment, undefined, "image bytes stay out of queue metadata");
@@ -731,10 +734,10 @@ function historyJson(tabId) {
   assert.equal(annotationQueues.list(scopeOf(tab)).length, 1);
   const sent = await sandbox.sendQueuedAnnotations({ id: tab });
   assert.equal(sent.ok, true);
-  assert.equal(annotationBodies.at(-1).annotation.attachment, attachment);
+  assert.deepEqual(JSON.parse(JSON.stringify(annotationBodies.at(-1).annotation.attachment)), attachment);
   assert.equal(annotationBodies.at(-1).annotation.screenshot.dataUrl, "data:image/png;base64,AAA");
   assert.equal(sent.history.snapshots[0].hasAttachment, true);
-  console.log("PASS: pasted image survives retry and accompanies the original screenshot");
+  console.log("PASS: numbered pasted images survive retry and accompany the original screenshot");
 }
 
 

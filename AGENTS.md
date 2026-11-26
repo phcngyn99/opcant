@@ -28,6 +28,8 @@ for file in background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js inje
   node --check "$file" || exit 1
 done
 node scripts/verify-send-loss-proof.mjs          # must pass all cases
+node scripts/verify-done-replay.mjs              # must pass all cases
+node scripts/verify-selection-hierarchy.mjs      # must pass all cases
 python3 -m http.server 4180                      # preview, from repo root
 ```
 
