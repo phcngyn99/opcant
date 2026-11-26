@@ -1494,29 +1494,12 @@ function activityStale(activity) {
   return Number.isFinite(since) && Date.now() - since > 600000;
 }
 
-const WORKING_EMOJIS = [
-  "⚡", "🔥", "💫", "🌟", "🚀", "✨", "👾", "🧠", "💥", "🌀",
-  "🎯", "🕹️", "🧪", "🛠️", "⚙️", "💡", "🔮", "🧲", "🛰️", "📡",
-  "🦊", "🐼", "🦉", "🐙", "🦁", "🐨", "🐸", "🦄", "🐝", "🦕",
-  "🐳", "🦔", "🐧", "🦩", "🐢", "🦋", "🐺", "🦖", "🐬", "🦥",
-  "🐯", "🦧", "🐍", "🦞", "🐿️", "🦜", "🦀", "🐇", "🦒", "🐑"
-];
-const WORKING_EMOJI_MS = 333;
-let workingEmoji = WORKING_EMOJIS[0];
-let workingEmojiStep = -1;
-
 const ACTIVITY_ICONS = { done: "check", failed: "alert", cancelled: "dash", queued: "clock" };
-
-function pickWorkingEmoji() {
-  const choices = WORKING_EMOJIS.filter((emoji) => emoji !== workingEmoji);
-  workingEmoji = choices[Math.floor(Math.random() * choices.length)] || WORKING_EMOJIS[0];
-  return workingEmoji;
-}
 
 function workingGlyphNode() {
   return h("span", {
     className: "status-glyph working-glyph",
-    text: workingEmoji,
+    text: "🧠",
     attrs: { "aria-hidden": "true" }
   });
 }
@@ -1536,8 +1519,6 @@ function activityNode() {
   };
   if (state.activityFresh)
     attrs["data-fresh"] = "true";
-  if (activity.state === "working" && workingEmojiStep < 0)
-    pickWorkingEmoji();
   const glyph = activity.state === "working"
     ? workingGlyphNode()
     : h("span", { className: "status-glyph", attrs: { "aria-hidden": "true" } }, [icon(ACTIVITY_ICONS[activity.state] || "dot", 13)]);
@@ -1605,21 +1586,11 @@ function syncActivityTitle() {
 }
 
 function updateActivityClock() {
-  const glyph = document.querySelector(".working-glyph");
-  const step = Math.floor(Date.now() / WORKING_EMOJI_MS);
-  if (glyph && step !== workingEmojiStep && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    pickWorkingEmoji();
-    workingEmojiStep = step;
-    glyph.textContent = workingEmoji;
-  } else if (!glyph) {
-    workingEmojiStep = -1;
-  }
   const status = document.querySelector(".status");
   if (!status)
     return;
   if (activityStale(state.activity)) {
     status.remove();
-    workingEmojiStep = -1;
     return;
   }
   const time = status.querySelector(".status-time");
@@ -2102,4 +2073,4 @@ setInterval(() => {
   if (!state.claim || !state.activity || document.hidden)
     return;
   updateActivityClock();
-}, WORKING_EMOJI_MS);
+}, 1000);
