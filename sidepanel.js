@@ -1917,19 +1917,27 @@ reportVisibility();
 setInterval(refreshPermissions, 2500);
 
 let pollingActivity = false;
+let lastActivityPollAt = 0;
 setInterval(async () => {
   if (!state.claim || state.loading || state.pending || document.hidden || pollingActivity)
     return;
   const active = document.activeElement;
   if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT"))
     return;
+  const activeWork = state.activity?.state === "working" || state.activity?.state === "queued" ||
+    state.queue.some((entry) => entry.waitingToSend) ||
+    state.history.some((record) => record.status === "sent" || record.status === "partial");
+  const now = Date.now();
+  if (!activeWork && now - lastActivityPollAt < 1000)
+    return;
+  lastActivityPollAt = now;
   pollingActivity = true;
   try {
     await refreshState();
   } finally {
     pollingActivity = false;
   }
-}, 1000);
+}, 250);
 
 setInterval(() => {
   if (!state.claim && !state.connectingId && !state.loading && !document.hidden

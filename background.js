@@ -2929,7 +2929,7 @@ async function purgeDisconnectedScope(tabId, claim) {
   claimedTabs.delete(tabId);
   return true;
 }
-async function reconcileSentHistory(scope, claim) {
+async function reconcileSentHistory(scope, claim, knownActivity = {}) {
   if (!scope || !claim?.baseUrl)
     return [];
   const history = annotationQueues.listHistory(scope);
@@ -2945,7 +2945,10 @@ async function reconcileSentHistory(scope, claim) {
   }
   if (!targetSessionIds.size)
     return history;
-  const entries = await Promise.all([...targetSessionIds].map(async (sessionId) => [sessionId, await fetchSessionActivity(claim, sessionId)]));
+  const entries = await Promise.all([...targetSessionIds].map(async (sessionId) => [
+    sessionId,
+    Object.hasOwn(knownActivity, sessionId) ? knownActivity[sessionId] : await fetchSessionActivity(claim, sessionId)
+  ]));
   const activities = Object.fromEntries(entries.filter(([, activity]) => activity && !activity.missing));
   return annotationQueues.reconcileHistory(scope, activities);
 }
@@ -3047,8 +3050,10 @@ async function runMessageAction(message, tab, sender) {
     }
     claim = tabId !== undefined ? claimedTabs.get(tabId) || null : null;
     const scope = queueScopeForTab(tabId);
-    const activity = await fetchClaimActivity(claim, tabId);
-    const reconciled = scope ? await reconcileSentHistory(scope, claim) : [];
+    const [activity, reconciled] = await Promise.all([
+      fetchClaimActivity(claim, tabId),
+      scope ? reconcileSentHistory(scope, claim, { [scope]: self }) : []
+    ]);
     const waiting = scope ? annotationQueues.list(scope).filter((entry) => entry.waitingToSend) : [];
     const ready = waiting.some((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
       || (waiting.length && self && !["working", "queued"].includes(self.state) && !hasPendingExecution(reconciled, scope, self));
