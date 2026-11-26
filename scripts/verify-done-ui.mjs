@@ -112,4 +112,15 @@ for (const section of ["todo", "progress", "done"])
   assert.ok(panel.includes(`"data-task-scroll": "${section}"`), `${section} has its own scroll region`);
 assert.match(panelCss, /\[data-task-scroll\]\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/);
 assert.match(panel, /taskScrollPositions\.set[\s\S]*?app\.replaceChildren\(ui\)[\s\S]*?list\.scrollTop = taskScrollPositions\.get/);
+const displayPrompt = vm.runInNewContext(panel.slice(
+  panel.indexOf("function promptDisplayNodes("), panel.indexOf("function entryPromptText(")
+) + "\npromptDisplayNodes", {
+  document: { createTextNode: (text) => text },
+  h: (tag, props) => ({ tag, ...props })
+});
+const display = displayPrompt("Match @<:scope > div > button:nth-of-type(2)> to [IMG #2].");
+assert.equal(display[1].text, "button");
+assert.equal(display[1].attrs.title, ":scope > div > button:nth-of-type(2)");
+assert.equal(display[3].text, "IMG #2");
+assert.equal(display[4], ".");
 console.log("Done UI assertions passed");

@@ -850,7 +850,7 @@ function doneNode() {
     const row = h("div", { className: "history-item done-item", attrs: motionCardAttrs("done", attempt.entryIds) }, [
       !editing && snapshots.length ? doneEditButton(attempt, snapshots[0]) : h("span"),
       h("div", { className: "history-content" }, [
-        h("div", { className: "history-summary", text: historySummary(snapshots, attempt.totalCount) }),
+        historySummaryNode(historySummary(snapshots, attempt.totalCount), false),
         h("div", { className: "history-meta", text: historyMetaText(attempt, "sent", { label: "Done", mark: "✓" }, null) })
       ]),
       historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt, editing),
@@ -1108,7 +1108,6 @@ function queueCommentNode(entry, index) {
   }
   return h("div", {
     className: `queue-comment${rawComment ? "" : " empty"}`,
-    text: rawComment || "No comment",
     attrs: {
       role: "button",
       tabindex: "0",
@@ -1125,7 +1124,7 @@ function queueCommentNode(entry, index) {
         }
       }
     }
-  });
+  }, promptDisplayNodes(rawComment || "No comment"));
 }
 
 function queueTargetModeLabel(entry) {
@@ -1205,6 +1204,24 @@ function historySummary(snapshots, totalCount) {
   return text;
 }
 
+function promptDisplayNodes(prompt) {
+  const nodes = [];
+  let offset = 0;
+  for (const match of prompt.matchAll(/@<((?: > |[^>\n])+)>|\[(IMG #\d+|Image(?: \d+)?)\]/g)) {
+    const [token, selector, image] = match;
+    const tag = selector?.split(" > ").at(-1).match(/^[a-z][\w-]*/i)?.[0];
+    nodes.push(document.createTextNode(prompt.slice(offset, match.index)));
+    nodes.push(h("span", {
+      className: `prompt-pill ${image ? "prompt-image" : "prompt-mention"}`,
+      text: image?.replace(/^Image (\d+)$/, "IMG #$1") || tag || "element",
+      attrs: { title: selector || image }
+    }));
+    offset = match.index + token.length;
+  }
+  nodes.push(document.createTextNode(prompt.slice(offset)));
+  return nodes;
+}
+
 function entryPromptText(entry) {
   const text = typeof entry?.comment === "string" ? entry.comment.trim() : "";
   return text || "No comment";
@@ -1230,9 +1247,8 @@ function sentPreviewNode(preview, label = "Enlarge sent screenshot") {
 function sentPromptNode(prompt) {
   return h("div", {
     className: "sent-prompt",
-    text: prompt,
     attrs: { title: prompt }
-  });
+  }, promptDisplayNodes(prompt));
 }
 
 function sentDetailNode(entry) {
@@ -1304,13 +1320,12 @@ function historyRetryNode(status) {
 
 function historySummaryNode(summary, expandable, expanded, toggle) {
   if (!expandable)
-    return h("div", { className: "history-summary", text: summary, attrs: { title: summary } });
+    return h("div", { className: "history-summary", attrs: { title: summary } }, promptDisplayNodes(summary));
   return h("button", {
     className: "history-summary history-toggle",
     attrs: { type: "button", title: summary, "aria-expanded": String(expanded) },
-    text: summary,
     on: { click: toggle }
-  });
+  }, promptDisplayNodes(summary));
 }
 
 function historyDismissNode(summary, attempt, editing = false) {

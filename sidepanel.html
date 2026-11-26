@@ -87,13 +87,17 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        scrollbar-gutter: stable;
+        scrollbar-width: none;
       }
-      .chat-contents [data-task-scroll]::-webkit-scrollbar { width: 3px; }
-      .chat-contents [data-task-scroll]::-webkit-scrollbar-thumb { background: var(--color-border-emphasized); }
-      @supports selector(::-webkit-scrollbar) {
-        .chat-contents [data-task-scroll] { scrollbar-width: auto; scrollbar-color: auto; }
+      .prompt-pill {
+        display: inline;
+        border-radius: var(--radius-inner);
+        padding-inline: var(--spacing-1);
+        white-space: nowrap;
+        font-size: var(--font-size-xs);
       }
+      .prompt-mention { background: var(--color-icon-orange); color: var(--color-on-accent); }
+      .prompt-image { background: var(--color-background-purple); color: var(--color-text-purple); }
       .chat-contents [data-task-scroll] > * { flex-shrink: 0; }
       .chat-contents > .chat-header { position: relative; }
       .chat-contents > .send-bar { position: relative; bottom: auto; }
