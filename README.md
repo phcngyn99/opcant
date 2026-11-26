@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.17.12**.
+Current extension version: **1.17.13**.
 
 Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
 Each image adds a numbered pill at the cursor and travels with the original screenshot;
@@ -92,7 +92,7 @@ The extension cannot start OpenCode itself.
 5. Review **To do** (always shown; Main/Sub badge on each row). Edit comments
    inline. **Send** (text only, bottom bar) creates a shared subagent when any
    row is Sub, then delivers.
-6. **In progress** stays visible. Every prompt wraps in the card. Expand a batch to see its screenshots.
+6. **In progress** stays visible. Prompts wrap in both **To do** and **In progress**. Expand a batch to see its screenshots.
 7. **Done** shows up to 10 batches, newest completion first. Its **Clear** button removes completed history.
    Edit a completed prompt with the pencil beside the batch title. For a batch with multiple notes, choose a note in the editor. Resend it with its original
    screenshot using the **Resend** button under the prompt field. The
