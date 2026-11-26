@@ -83,6 +83,10 @@
         flex: 0 1 auto;
         min-height: calc(28px + var(--spacing-3) + var(--spacing-6));
       }
+      .chat-contents > .section:has(> [data-task-scroll="progress"]:not(.collapsed)) {
+        flex-shrink: 0.15;
+        min-height: calc(28px + var(--spacing-3) + min(6rem, 18dvh));
+      }
       .chat-contents [data-task-scroll] {
         min-height: 0;
         overflow-y: auto;

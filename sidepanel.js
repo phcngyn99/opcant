@@ -1364,7 +1364,9 @@ function historyItemNode(attempt, working) {
   const badge = HISTORY_BADGES[status];
   const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
   const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
-  const summary = historySummary(snapshots, attempt?.totalCount);
+  const summary = snapshots.length
+    ? snapshots.map(entryPromptText).join("\n")
+    : historyCountLabel(attempt?.totalCount);
   const expandable = status === "sent" && snapshots.length > 0;
   const expanded = expandable && state.openAttemptId === attempt.attemptId;
   const toggle = () => {
