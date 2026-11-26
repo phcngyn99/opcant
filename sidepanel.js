@@ -284,6 +284,7 @@ async function refreshState() {
     }
   } catch {}
   state.loading = false;
+  syncActivityStream();
   syncActivityTitle();
   const signature = stateSignature();
   if (signature === state.lastSignature) {
@@ -1912,13 +1913,42 @@ async function reportVisibility() {
     await sendPanelMessage({ type: "panel_visibility", visible: !document.hidden });
   } catch {}
 }
-document.addEventListener("visibilitychange", reportVisibility);
+document.addEventListener("visibilitychange", () => {
+  void reportVisibility();
+  syncActivityStream();
+  if (!document.hidden)
+    void pollActivity(true);
+});
 reportVisibility();
 setInterval(refreshPermissions, 2500);
 
+let activityStream = null;
+let activityStreamUrl = "";
+let activityStreamRetryAt = 0;
+let activityUpdatePending = false;
+
+function syncActivityStream() {
+  const claim = state.claim;
+  const url = !document.hidden && state.tab?.id && claim?.baseUrl && location.protocol === "chrome-extension:"
+    ? `${claim.baseUrl}/activity/events?tabId=${state.tab.id}&sessionId=${encodeURIComponent(claim.sessionId)}`
+    : "";
+  if (url === activityStreamUrl && (!url || activityStream?.readyState !== EventSource.CLOSED ||
+    Date.now() < activityStreamRetryAt))
+    return;
+  activityStream?.close();
+  activityStream = null;
+  activityStreamUrl = url;
+  if (!url)
+    return;
+  activityStreamRetryAt = Date.now() + 10_000;
+  activityStream = new EventSource(url);
+  activityStream.onmessage = () => { void pollActivity(true); };
+}
+
 let pollingActivity = false;
 let lastActivityPollAt = 0;
-setInterval(async () => {
+async function pollActivity(pushed = false) {
+  activityUpdatePending ||= pushed;
   if (!state.claim || state.loading || state.pending || document.hidden || pollingActivity)
     return;
   const active = document.activeElement;
@@ -1928,16 +1958,21 @@ setInterval(async () => {
     state.queue.some((entry) => entry.waitingToSend) ||
     state.history.some((record) => record.status === "sent" || record.status === "partial");
   const now = Date.now();
-  if (!activeWork && now - lastActivityPollAt < 1000)
+  const interval = activeWork && activityStream?.readyState !== EventSource.OPEN ? 250 : 1000;
+  if (!activityUpdatePending && now - lastActivityPollAt < interval)
     return;
+  activityUpdatePending = false;
   lastActivityPollAt = now;
   pollingActivity = true;
   try {
     await refreshState();
   } finally {
     pollingActivity = false;
+    if (activityUpdatePending)
+      void pollActivity();
   }
-}, 250);
+}
+setInterval(pollActivity, 250);
 
 setInterval(() => {
   if (!state.claim && !state.connectingId && !state.loading && !document.hidden

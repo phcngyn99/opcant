@@ -135,6 +135,7 @@ export default {
     const sessions = new Map()
     const claims = new Map()
     const activities = new Map()
+    const activityStreams = new Map()
     const activityInstanceId = randomUUID()
     const controller = new AbortController()
     let activeSessionID
@@ -305,6 +306,14 @@ export default {
         executionId: Number.isInteger(executionId) ? executionId : Number(previous?.executionId) || 0,
         detail: detail || null,
       })
+      for (const [stream, { tabId, sessionId }] of activityStreams) {
+        const claim = claims.get(tabId)
+        if (claim?.sessionId !== sessionId) {
+          stream.end()
+        } else if (sessionID === sessionId || claim.trackedSessionIds?.includes(sessionID)) {
+          if (!stream.write("data: activity\n\n")) stream.end()
+        }
+      }
       if (activities.size > 200) {
         const oldest = [...activities.entries()].sort((a, b) => Date.parse(a[1].updatedAt) - Date.parse(b[1].updatedAt))
         for (const [id] of oldest.slice(0, activities.size - 200)) activities.delete(id)
@@ -384,6 +393,21 @@ export default {
             .sort((a, b) => b.updatedAt - a.updatedAt)
             .map((item) => ({ ...item, running: activities.get(item.id)?.state === "working" }))
           return sendJson(res, 200, { sessions: list }, origin)
+        }
+        if (req.method === "GET" && url.pathname === "/activity/events") {
+          const tabId = Number(url.searchParams.get("tabId"))
+          const sessionId = url.searchParams.get("sessionId")
+          if (!origin || !sessionId || claims.get(tabId)?.sessionId !== sessionId)
+            throw httpError(403, "Chat is no longer connected")
+          res.writeHead(200, {
+            "Access-Control-Allow-Origin": origin,
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache"
+          })
+          activityStreams.set(res, { tabId, sessionId })
+          res.once("close", () => activityStreams.delete(res))
+          res.write("data: activity\n\n")
+          return
         }
         if (req.method === "GET" && url.pathname === "/activity") {
           const sessionID = url.searchParams.get("sessionId")
@@ -614,6 +638,7 @@ export default {
     return () => {
       closing ??= (async () => {
         controller.abort()
+        for (const stream of activityStreams.keys()) stream.end()
         await new Promise((resolve) => {
           const timer = setTimeout(() => server.closeAllConnections(), CLOSE_GRACE_MS)
           server.close(() => {
