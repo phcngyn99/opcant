@@ -840,7 +840,7 @@ function doneNode() {
     })
   ]));
   if (!done.length) {
-    root.appendChild(h("div", { className: `section-empty${state.doneOpen === false ? " collapsed" : ""}`, text: "Nothing done", attrs: { role: "status" } }));
+    root.appendChild(h("div", { className: `section-empty${state.doneOpen === false ? " collapsed" : ""}`, text: "We're good", attrs: { role: "status" } }));
     return root;
   }
   const list = h("div", { className: `list cards${state.doneOpen === false ? " collapsed" : ""}`, attrs: { "data-task-scroll": "done", tabindex: 0, role: "region", "aria-label": "Done tasks" } });
@@ -1023,7 +1023,7 @@ function queueNode() {
   if (!queue.length) {
     root.appendChild(h("div", {
       className: `section-empty${state.queueOpen ? "" : " collapsed"}`,
-      text: "No items to do",
+      text: "We're good",
       attrs: { role: "status" }
     }));
     return root;
@@ -1447,7 +1447,7 @@ function historyNode() {
   if (!count) {
     root.appendChild(h("div", {
       className: `section-empty${state.historyOpen ? "" : " collapsed"}`,
-      text: "Nothing in progress",
+      text: "We're good",
       attrs: { role: "status" }
     }));
     return root;
