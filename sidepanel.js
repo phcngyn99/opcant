@@ -843,7 +843,7 @@ function doneNode() {
     root.appendChild(h("div", { className: `section-empty${state.doneOpen === false ? " collapsed" : ""}`, text: "Nothing done", attrs: { role: "status" } }));
     return root;
   }
-  const list = h("div", { className: `list cards${state.doneOpen === false ? " collapsed" : ""}` });
+  const list = h("div", { className: `list cards${state.doneOpen === false ? " collapsed" : ""}`, attrs: { "data-task-scroll": "done", tabindex: 0, role: "region", "aria-label": "Done tasks" } });
   for (const attempt of done) {
     const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
     const editing = state.editingDoneId === attempt.attemptId;
@@ -1036,7 +1036,7 @@ function queueNode() {
     }));
     return root;
   }
-  const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}` });
+  const listContainer = h("div", { className: `list queue-review${state.queueOpen ? "" : " collapsed"}`, attrs: { "data-task-scroll": "todo", tabindex: 0, role: "region", "aria-label": "To do tasks" } });
   queue.forEach((entry, index) => listContainer.appendChild(queueItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;
@@ -1418,7 +1418,7 @@ function historyNode() {
     }));
     return root;
   }
-  const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}` });
+  const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}`, attrs: { "data-task-scroll": "progress", tabindex: 0, role: "region", "aria-label": "In progress tasks" } });
   const working = state.activity?.state === "working"
     ? history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const attempt of history)
@@ -1683,7 +1683,7 @@ function linkedChatNode() {
 }
 
 function connectedNode() {
-  const root = h("div", { className: "contents" });
+  const root = h("div", { className: "chat-contents" });
   root.appendChild(linkedChatNode());
   if (state.toast)
     root.appendChild(toastNode());
@@ -1725,7 +1725,7 @@ function lightboxNode() {
 }
 
 function buildUI() {
-  const root = h("div", { className: "root" });
+  const root = h("div", { className: state.claim ? "root connected-root" : "root" });
   if (state.loading) {
     root.appendChild(h("div", { className: "hint", text: "Loading…", attrs: { role: "status" } }));
     return root;
@@ -1745,7 +1745,7 @@ function buildUI() {
   return root;
 }
 
-const FOCUSABLE = "button, input, textarea";
+const FOCUSABLE = "button, input, textarea, select, [data-task-scroll]";
 
 function motionCardAttrs(section, ids = []) {
   return { "data-motion-section": section, "data-motion-ids": JSON.stringify(ids) };
@@ -1803,7 +1803,18 @@ function flySendPlane() {
   flight.finished.then(() => plane.remove(), () => plane.remove());
 }
 
+const taskScrollPositions = new Map();
+let taskScrollSessionId = null;
+
 function render() {
+  const sessionId = state.claim?.sessionId ?? null;
+  if (sessionId === taskScrollSessionId) {
+    for (const list of app.querySelectorAll("[data-task-scroll]:not(.collapsed)"))
+      taskScrollPositions.set(list.dataset.taskScroll, list.scrollTop);
+  } else {
+    taskScrollPositions.clear();
+    taskScrollSessionId = sessionId;
+  }
   const active = document.activeElement;
   let focusIndex = -1;
   let selStart = null;
@@ -1840,6 +1851,8 @@ function render() {
     app.replaceChildren(ui);
   if (document.scrollingElement)
     document.scrollingElement.scrollTop = scrollTop;
+  for (const list of ui.querySelectorAll("[data-task-scroll]:not(.collapsed)"))
+    list.scrollTop = taskScrollPositions.get(list.dataset.taskScroll) || 0;
   if (previousTasks?.size)
     animateTaskMoves(ui, previousTasks);
   const focusDoneEdit = state.focusDoneEdit;

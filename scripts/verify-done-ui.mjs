@@ -108,4 +108,8 @@ animateTaskMoves({ querySelectorAll: () => [
 ] }, positions);
 assert.deepEqual(movements, ["translate(0px, -100px)", "translate(0px, -60px)"]);
 
+for (const section of ["todo", "progress", "done"])
+  assert.ok(panel.includes(`"data-task-scroll": "${section}"`), `${section} has its own scroll region`);
+assert.match(panelCss, /\[data-task-scroll\]\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/);
+assert.match(panel, /taskScrollPositions\.set[\s\S]*?app\.replaceChildren\(ui\)[\s\S]*?list\.scrollTop = taskScrollPositions\.get/);
 console.log("Done UI assertions passed");

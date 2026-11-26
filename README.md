@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.17.3**.
+Current extension version: **1.17.4**.
 
 Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
 Each image adds a numbered pill at the cursor and travels with the original screenshot;
@@ -98,7 +98,7 @@ The extension cannot start OpenCode itself.
    Edit a completed prompt with the pencil beside the batch title. For a batch with multiple notes, choose a note in the editor. Resend it with its original
    screenshot using the **Resend** button under the prompt field. The
    main **Send** button stays on the queue. A paper plane launches on Send,
-   and cards animate between sections when motion is enabled.
+   and cards animate between sections when motion is enabled. Each task section scrolls independently.
    Send and Resend queue work when the target chat is busy or the same target has a running
    batch. Waiting notes appear under **In progress** with a clock until sent. Click a queued prompt to edit it before delivery. OpenCode pushes activity updates to the open panel. Polling covers older plugins and missed events.
 

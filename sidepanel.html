@@ -70,6 +70,29 @@
       }
       .section-body { margin-top: 0; }
       .contents { display: contents; }
+      .connected-root { height: calc(100dvh - 2 * var(--spacing-4)); }
+      .chat-contents {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-4);
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .chat-contents > * { flex-shrink: 0; }
+      .chat-contents > .section:has(> [data-task-scroll]:not(.collapsed)) {
+        flex: 0 1 auto;
+        min-height: calc(28px + var(--spacing-3) + var(--spacing-6));
+      }
+      .chat-contents [data-task-scroll] {
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+      }
+      .chat-contents [data-task-scroll] > * { flex-shrink: 0; }
+      .chat-contents > .chat-header { position: relative; }
+      .chat-contents > .send-bar { position: relative; bottom: auto; }
+      .chat-contents > .card { flex-shrink: 1; min-height: 0; overflow-y: auto; }
       .picker-contents { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
       .picker-contents > .section-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 
