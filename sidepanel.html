@@ -764,7 +764,7 @@
       }
       .status-glyph { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
       .working-glyph {
-        animation: status-spin 2.4s linear infinite;
+        animation: brain-turn 2.4s linear infinite;
         font-size: 14px;
         line-height: 1;
         font-style: normal;
@@ -777,6 +777,10 @@
       .status-time { font-weight: 500; letter-spacing: 0; white-space: nowrap; }
       .spinner { display: inline-flex; animation: status-spin 900ms linear infinite; }
       @keyframes status-spin { to { transform: rotate(360deg); } }
+      @keyframes brain-turn {
+        from { transform: perspective(48px) rotateY(0deg); }
+        to { transform: perspective(48px) rotateY(360deg); }
+      }
       @media (prefers-reduced-motion: reduce) { .spinner, .working-glyph { animation: none; } }
       .linked-tags {
         display: flex;
