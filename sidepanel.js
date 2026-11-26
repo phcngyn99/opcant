@@ -1501,7 +1501,6 @@ const ACTIVITY_ICONS = { done: "check", failed: "alert", cancelled: "dash", queu
 function workingGlyphNode() {
   return h("span", {
     className: "status-glyph working-glyph",
-    text: "🧠",
     attrs: { "aria-hidden": "true" }
   });
 }
