@@ -1916,15 +1916,24 @@ document.addEventListener("visibilitychange", reportVisibility);
 reportVisibility();
 setInterval(refreshPermissions, 2500);
 
-setInterval(() => {
-  if (state.loading || state.pending || document.hidden)
+let pollingActivity = false;
+setInterval(async () => {
+  if (!state.claim || state.loading || state.pending || document.hidden || pollingActivity)
     return;
   const active = document.activeElement;
   if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT"))
     return;
-  if (state.claim)
-    refreshState();
-  else if (!state.connectingId)
+  pollingActivity = true;
+  try {
+    await refreshState();
+  } finally {
+    pollingActivity = false;
+  }
+}, 1000);
+
+setInterval(() => {
+  if (!state.claim && !state.connectingId && !state.loading && !document.hidden
+    && document.activeElement?.tagName !== "INPUT")
     void fetchSessions({ quiet: true });
 }, 10000);
 

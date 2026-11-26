@@ -1848,7 +1848,7 @@ function createDoneReplayStore() {
   };
 }
 var doneReplayStore = createDoneReplayStore();
-const BATCH_COMPLETION_SETTLE_MS = 15_000;
+const BATCH_COMPLETION_SETTLE_MS = 3_000;
 
 function reconcileHistoryRecords(records, activities = {}, now = Date.now()) {
   return (Array.isArray(records) ? records : []).map((record) => {

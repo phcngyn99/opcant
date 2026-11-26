@@ -140,9 +140,9 @@ const consolidated = {
   main: { state: "done", updatedAt: 175, instanceId: "plugin-a", executionId: 9 },
   sub: { state: "done", updatedAt: 180, instanceId: "plugin-a", executionId: 4 }
 };
-assert.equal(sandbox.reconcileHistoryRecords([mixed], consolidated, 1000)[0].completedAt, null,
+assert.equal(sandbox.reconcileHistoryRecords([mixed], consolidated, 3174)[0].completedAt, null,
   "a short idle gap between executions keeps a batch in progress");
-assert.ok(sandbox.reconcileHistoryRecords([mixed], consolidated, 16000)[0].completedAt,
+assert.ok(sandbox.reconcileHistoryRecords([mixed], consolidated, 3175)[0].completedAt,
   "sustained completion releases a batch with fewer runs than delivered notes");
 const priorRunDone = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "prior" }], {
   main: { state: "done", updatedAt: 150, instanceId: "plugin-a", executionId: 8 },
