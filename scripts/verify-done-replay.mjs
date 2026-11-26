@@ -312,7 +312,10 @@ assert.equal(annotationBodies.length, 0, "busy resend posts no annotation");
 assert.equal(annotationQueues.list(scope).filter((entry) => entry.waitingToSend).length, 1);
 await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
 assert.equal(annotationBodies.length, 0, "poll does not send while the target is busy");
-replayActivity = { state: "done", updatedAt: 300, instanceId: "plugin-test", executionId: 1 };
+replayActivity = { state: "done", updatedAt: 209, instanceId: "plugin-test", executionId: 0 };
+await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
+assert.equal(annotationBodies.length, 0, "completion before submission cannot release the queue");
+replayActivity = { state: "done", updatedAt: 300, instanceId: "plugin-test", executionId: 0 };
 await sandbox.runMessageAction({ type: "panel_get_state", editingQueued: true }, { id: tab });
 assert.equal(annotationBodies.length, 0, "a queued edit pauses automatic sending");
 const waitingEntry = annotationQueues.list(scope).find((entry) => entry.waitingToSend);
@@ -330,7 +333,7 @@ assert.equal(annotationQueues.list(scope)[0].id, "unrelated-queued", "unrelated 
 const clearedDone = await sandbox.runMessageAction({ type: "clear_history", doneOnly: true }, { id: tab });
 assert.equal(clearedDone.cleared, true);
 assert.ok(annotationQueues.listHistory(scope).every((record) => !record.completedAt), "completed history is gone");
-assert.equal(annotationQueues.listHistory(scope).length, 1, "active send history survives Done Clear");
+assert.equal(annotationQueues.listHistory(scope).length, 2, "unreconciled send history survives Done Clear");
 assert.equal(await sandbox.doneReplayStore.load(scope, "attempt-resend", "entry-resend"), null, "Done Clear removes replay screenshot");
 assert.equal(annotationQueues.list(scope).length, 1, "Done Clear keeps unsubmitted notes");
 

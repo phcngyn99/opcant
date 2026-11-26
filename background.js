@@ -2649,11 +2649,17 @@ async function sendQueuedAnnotations(tab, options = {}) {
       activeSendScopes.delete(scope);
   }
 }
-function hasPendingExecution(history, sessionId) {
+function hasPendingExecution(history, sessionId, activity) {
+  const updatedAt = typeof activity?.updatedAt === "number"
+    ? activity.updatedAt
+    : Date.parse(activity?.updatedAt || "");
+  const settled = ["done", "failed", "cancelled"].includes(activity?.state) &&
+    Date.now() - updatedAt >= BATCH_COMPLETION_SETTLE_MS;
   return history.some((record) =>
     ["sent", "partial"].includes(record?.status) &&
     (record.targetSessionIds || []).includes(sessionId) &&
     !record.completedAt &&
+    !(settled && updatedAt >= (Number(record.targetSentAt?.[sessionId]) || Number(record.timestamp))) &&
     !["done", "failed", "cancelled"].includes(record.executionStates?.[sessionId]?.state)
   );
 }
@@ -2717,10 +2723,6 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
         errors.push("Main session is not available");
         continue;
       }
-      if (hasPendingExecution(currentHistory, sessionId)) {
-        for (const entry of group) waitingIds.add(entry.id);
-        continue;
-      }
       const baselineActivity = await fetchSessionActivity(claim, sessionId);
       if (baselineActivity?.missing) {
         errors.push("This OpenCode session is gone; reconnect the panel");
@@ -2730,7 +2732,7 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
         errors.push("Restart the OpenCode plugin to enable Done tracking");
         continue;
       }
-      if (["working", "queued"].includes(baselineActivity.state)) {
+      if (["working", "queued"].includes(baselineActivity.state) || hasPendingExecution(currentHistory, sessionId, baselineActivity)) {
         for (const entry of group) waitingIds.add(entry.id);
         continue;
       }
@@ -3049,7 +3051,7 @@ async function runMessageAction(message, tab, sender) {
     const reconciled = scope ? await reconcileSentHistory(scope, claim) : [];
     const waiting = scope ? annotationQueues.list(scope).filter((entry) => entry.waitingToSend) : [];
     const ready = waiting.some((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
-      || (waiting.length && self && !["working", "queued"].includes(self.state) && !hasPendingExecution(reconciled, scope));
+      || (waiting.length && self && !["working", "queued"].includes(self.state) && !hasPendingExecution(reconciled, scope, self));
     if (ready && !message.editingQueued && !activeSendScopes.has(scope)) {
       try {
         await sendQueuedAnnotations(tab, { waitingOnly: true, pageToast: false });
