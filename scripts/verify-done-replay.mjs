@@ -136,6 +136,14 @@ const allDone = sandbox.reconcileHistoryRecords(mainStarted, {
   sub: { state: "done", updatedAt: 180, instanceId: "plugin-a", executionId: 4 }
 });
 assert.ok(allDone[0].completedAt, "all completed targets mark the batch done");
+const consolidated = {
+  main: { state: "done", updatedAt: 175, instanceId: "plugin-a", executionId: 9 },
+  sub: { state: "done", updatedAt: 180, instanceId: "plugin-a", executionId: 4 }
+};
+assert.equal(sandbox.reconcileHistoryRecords([mixed], consolidated, 1000)[0].completedAt, null,
+  "a short idle gap between executions keeps a batch in progress");
+assert.ok(sandbox.reconcileHistoryRecords([mixed], consolidated, 16000)[0].completedAt,
+  "sustained completion releases a batch with fewer runs than delivered notes");
 const priorRunDone = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: "prior" }], {
   main: { state: "done", updatedAt: 150, instanceId: "plugin-a", executionId: 8 },
   sub: { state: "done", updatedAt: 160, instanceId: "plugin-a", executionId: 3 }
@@ -305,13 +313,17 @@ assert.equal(annotationQueues.list(scope).filter((entry) => entry.waitingToSend)
 await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
 assert.equal(annotationBodies.length, 0, "poll does not send while the target is busy");
 replayActivity = { state: "done", updatedAt: 300, instanceId: "plugin-test", executionId: 1 };
+await sandbox.runMessageAction({ type: "panel_get_state", editingQueued: true }, { id: tab });
+assert.equal(annotationBodies.length, 0, "a queued edit pauses automatic sending");
+const waitingEntry = annotationQueues.list(scope).find((entry) => entry.waitingToSend);
+await sandbox.runMessageAction({ type: "update_queue", id: waitingEntry.id, comment: "edited queued prompt" }, { id: tab });
 const refreshed = await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
 assert.equal(annotationBodies.length, 1, "resend posts one annotation");
-assert.equal(annotationBodies[0].annotation.comment, "edited prompt", "resend uses the edited prompt");
+assert.equal(annotationBodies[0].annotation.comment, "edited queued prompt", "resend uses the latest queued prompt");
 assert.equal(annotationBodies[0].annotation.screenshot.dataUrl, screenshot, "resend uses the original screenshot");
 assert.deepEqual(JSON.parse(JSON.stringify(annotationBodies[0].annotation.attachment)), pastedImages,
   "resend keeps each pasted image and its original number");
-assert.equal(refreshed.history.find((record) => record.snapshots[0]?.comment === "edited prompt")?.snapshots[0].comment, "edited prompt", "resend records the edited prompt as new work");
+assert.equal(refreshed.history.find((record) => record.snapshots[0]?.comment === "edited queued prompt")?.snapshots[0].comment, "edited queued prompt", "resend records the edited prompt as new work");
 assert.equal(annotationQueues.list(scope).length, 1, "resend leaves unrelated queued entries untouched");
 assert.equal(annotationQueues.list(scope)[0].id, "unrelated-queued", "unrelated queued entry stays intact");
 

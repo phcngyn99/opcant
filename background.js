@@ -1848,7 +1848,9 @@ function createDoneReplayStore() {
   };
 }
 var doneReplayStore = createDoneReplayStore();
-function reconcileHistoryRecords(records, activities = {}) {
+const BATCH_COMPLETION_SETTLE_MS = 15_000;
+
+function reconcileHistoryRecords(records, activities = {}, now = Date.now()) {
   return (Array.isArray(records) ? records : []).map((record) => {
     const targetSessionIds = Array.isArray(record?.targetSessionIds)
       ? [...new Set(record.targetSessionIds.filter((id) => typeof id === "string" && id))]
@@ -1882,7 +1884,8 @@ function reconcileHistoryRecords(records, activities = {}) {
         executionStates[sessionId] = { state: activity.state, updatedAt, instanceId, executionId };
       } else if (activity.state === "working") {
         executionStates[sessionId] = { state: "working", updatedAt, instanceId, executionId };
-      } else if (activity.state === "done" && updatedAt >= sentAt && executionId >= finalExecutionId) {
+      } else if (activity.state === "done" && (executionId >= finalExecutionId ||
+        (instanceId === baseline.instanceId && now - updatedAt >= BATCH_COMPLETION_SETTLE_MS))) {
         executionStates[sessionId] = { state: "done", updatedAt, instanceId, executionId };
       } else if (activity.state === "queued") {
         executionStates[sessionId] = { state: "queued", updatedAt, instanceId, executionId };
@@ -3047,7 +3050,7 @@ async function runMessageAction(message, tab, sender) {
     const waiting = scope ? annotationQueues.list(scope).filter((entry) => entry.waitingToSend) : [];
     const ready = waiting.some((entry) => normalizeTargetMode(entry.targetMode) === "subagent")
       || (waiting.length && self && !["working", "queued"].includes(self.state) && !hasPendingExecution(reconciled, scope));
-    if (ready && !activeSendScopes.has(scope)) {
+    if (ready && !message.editingQueued && !activeSendScopes.has(scope)) {
       try {
         await sendQueuedAnnotations(tab, { waitingOnly: true, pageToast: false });
       } catch {}

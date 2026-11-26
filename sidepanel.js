@@ -255,7 +255,11 @@ async function refreshState() {
   try {
     const tab = await currentTab();
     if (tab?.id) {
-      const response = await chrome.runtime.sendMessage({ type: "panel_get_state", tabId: tab.id });
+      const response = await chrome.runtime.sendMessage({
+        type: "panel_get_state",
+        tabId: tab.id,
+        editingQueued: state.queue.some((entry) => entry.id === state.editingQueueId && entry.waitingToSend)
+      });
       if (response?.ok) {
         const hadClaim = Boolean(state.claim);
         const previousActivityState = state.activity?.state || null;
@@ -1333,12 +1337,12 @@ function historyItemNode(attempt, working) {
   ]);
 }
 
-function waitingItemNode(entry) {
+function waitingItemNode(entry, index) {
   const summary = entryPromptText(entry);
   return h("div", { className: "history-item" }, [
     h("div", { className: "history-mark queued" }, [icon("clock")]),
     h("div", { className: "history-content" }, [
-      historySummaryNode(summary, false, false),
+      queueCommentNode(entry, index),
       h("div", { className: "history-meta", text: `Queued · ${queueTargetModeLabel(entry)}` })
     ]),
     h("div", { className: "history-dismiss" }, [
@@ -1398,8 +1402,7 @@ function historyNode() {
     ? history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const attempt of history)
     listContainer.appendChild(historyItemNode(attempt, attempt === working));
-  for (const entry of waiting)
-    listContainer.appendChild(waitingItemNode(entry));
+  waiting.forEach((entry, index) => listContainer.appendChild(waitingItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;
 }

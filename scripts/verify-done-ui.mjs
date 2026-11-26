@@ -56,12 +56,13 @@ const renderWaiting = vm.runInNewContext(panel.slice(
   h: (tag, options, children) => ({ tag, ...options, children }),
   icon: (name) => name,
   entryPromptText: (entry) => entry.comment,
-  historySummaryNode: (text) => text,
+  queueCommentNode: (entry) => ({ editable: true, text: entry.comment }),
   queueTargetModeLabel: () => "Main",
   state: { pending: false }
 });
 const waitingCard = renderWaiting({ id: "waiting", comment: "Later" });
 assert.equal(waitingCard.children[0].children[0], "clock");
+assert.equal(waitingCard.children[1].children[0].editable, true);
 assert.equal(waitingCard.children[1].children[1].text, "Queued · Main");
 
 const filterHistory = vm.runInNewContext(panel.slice(
