@@ -815,8 +815,12 @@ function doneEditButton(attempt, entry) {
   }, [icon("pencil")]);
 }
 
+function recentDoneRecords(records) {
+  return records.slice().sort((a, b) => b.completedAt - a.completedAt).slice(0, 10);
+}
+
 function doneNode() {
-  const done = Array.isArray(state.done) ? state.done : [];
+  const done = recentDoneRecords(state.done);
   const root = h("div", { className: "section done-section" });
   root.appendChild(h("div", { className: "section-head" }, [
     sectionToggleNode("done", state.doneOpen !== false),

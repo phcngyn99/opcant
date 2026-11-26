@@ -78,4 +78,12 @@ const partial = { status: "partial", entryIds: ["retried"] };
 assert.deepEqual(filterHistory([failed, unrelated], [{ id: "retried" }, { id: "other" }]), [failed, unrelated]);
 assert.deepEqual(filterHistory([working, failed, unrelated, partial], [{ id: "other" }]), [working, unrelated, partial]);
 
+const recentDoneRecords = vm.runInNewContext(panel.slice(
+  panel.indexOf("function recentDoneRecords("), panel.indexOf("function doneNode(")
+) + "\nrecentDoneRecords");
+const completed = Array.from({ length: 12 }, (_, index) => ({ completedAt: index + 1 }));
+assert.deepEqual(Array.from(recentDoneRecords(completed), (record) => record.completedAt),
+  [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+assert.equal(completed[0].completedAt, 1, "Done sorting leaves stored order intact");
+
 console.log("Done UI assertions passed");
