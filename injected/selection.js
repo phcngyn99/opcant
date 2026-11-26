@@ -287,6 +287,7 @@
         white-space: nowrap;
       }
       textarea, button { font: inherit; color: inherit; border: 0; }
+      textarea, .element-list, .element-css { overscroll-behavior: contain; }
       textarea {
         display: block;
         width: 100%;
@@ -1543,6 +1544,41 @@
     if (!event.repeat)
       lock(describeElement(element), element);
   }
+  let restorePageScroll = null;
+  function preventPageScroll(event) {
+    if (event.ctrlKey || eventPath(event).includes(root))
+      return;
+    event.preventDefault();
+  }
+
+  function lockPageScroll() {
+    if (restorePageScroll)
+      return;
+    const html = document.documentElement;
+    const style = html.style;
+    const previous = new Map();
+    const lock = (name, value) => {
+      previous.set(name, [style.getPropertyValue(name), style.getPropertyPriority(name)]);
+      style.setProperty(name, value, "important");
+    };
+    if (innerWidth > html.clientWidth && getComputedStyle(html).scrollbarGutter === "auto")
+      lock("scrollbar-gutter", "stable");
+    lock("overflow-x", "hidden");
+    lock("overflow-y", "hidden");
+    window.addEventListener("wheel", preventPageScroll, { capture: true, passive: false });
+    window.addEventListener("touchmove", preventPageScroll, { capture: true, passive: false });
+    restorePageScroll = () => {
+      for (const [name, [value, priority]] of previous) {
+        if (value)
+          style.setProperty(name, value, priority);
+        else
+          style.removeProperty(name);
+      }
+      window.removeEventListener("wheel", preventPageScroll, true);
+      window.removeEventListener("touchmove", preventPageScroll, true);
+    };
+  }
+
   function onScroll() {
     if (!lockedRect)
       highlight(null);
@@ -1589,6 +1625,7 @@
       return;
     done = true;
     clearTimeout(feedbackTimer);
+    restorePageScroll?.();
     selectionStack.length = 0;
     document.removeEventListener("keydown", onKeyDown, true);
     document.removeEventListener("focusin", onFocus, true);
@@ -1834,6 +1871,7 @@
     const overlay = new CSSStyleSheet();
     overlay.replaceSync(overlayCss);
     ui.adoptedStyleSheets = [theme, overlay];
+    lockPageScroll();
     themeRoot.hidden = false;
   }
   api = { cleanup, mount };
