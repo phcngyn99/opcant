@@ -1,3 +1,5 @@
+"use strict";
+
 function logExtension(message, details) {
   if (details === undefined) {
     console.log(`[OpenCode] ${message}`);

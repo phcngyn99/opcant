@@ -558,3 +558,4 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 ## Maintenance layout
 
 - The extension entry points stay in place. Background persistence loads through `background/persistence.js`, and the panel links `sidepanel.css`. Run `bash scripts/check.sh` for the complete suite.
+- The worker uses classic script loading for `importScripts()` and keeps strict mode in both worker files. The VM test loader reads the worker declaration from the manifest.

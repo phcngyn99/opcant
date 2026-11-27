@@ -1,3 +1,5 @@
+"use strict";
+
 function createClaimsStore() {
   const claims = new Map;
   const storageKey = "opencodeChromeAnnotationClaims";
