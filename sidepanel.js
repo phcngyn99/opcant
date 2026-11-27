@@ -1615,6 +1615,14 @@ function syncActivityTitle() {
     document.title = next;
 }
 
+function brainPlaybackRate(activity, now = Date.now()) {
+  const started = Date.parse(activity?.updatedAt || activity?.since || "");
+  const elapsed = activity?.state === "working" && Number.isFinite(started)
+    ? Math.max(0, now - started)
+    : 0;
+  return Math.min(4, 1 + elapsed / 60_000);
+}
+
 function updateActivityClock() {
   const status = document.querySelector(".status");
   if (!status)
@@ -1623,6 +1631,11 @@ function updateActivityClock() {
     status.remove();
     return;
   }
+  const brain = status.querySelector(".working-glyph");
+  const turn = brain?.getAnimations().find((animation) => animation.animationName === "brain-turn");
+  const rate = brainPlaybackRate(state.activity);
+  if (turn && turn.playbackRate !== rate)
+    turn.updatePlaybackRate(rate);
   const time = status.querySelector(".status-time");
   if (!time)
     return;
@@ -1923,6 +1936,7 @@ function render() {
       button.getAttribute("aria-label") === state.previewReturnLabel)?.focus({ preventScroll: true });
   }
   fitProjectChips();
+  updateActivityClock();
 }
 
 chrome.runtime.onMessage.addListener((message) => {

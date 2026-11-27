@@ -159,4 +159,12 @@ assert.deepEqual(activeEntries.map((entry) => executionLabel(activeAttempt, entr
   ["Awaiting confirmation", "Queued", "Working", "Queued"]);
 activeAttempt.executionStates.main.state = "between";
 assert.equal(executionLabel(activeAttempt, activeEntries[2], "main"), "Awaiting confirmation");
+const brainRate = vm.runInNewContext(panel.slice(
+  panel.indexOf("function brainPlaybackRate("), panel.indexOf("function updateActivityClock(")
+) + "\nbrainPlaybackRate");
+const brainStarted = Date.parse("2026-11-27T00:00:00Z");
+const brainActivity = { state: "working", updatedAt: "2026-11-27T00:00:00Z" };
+assert.deepEqual([0, 30_000, 60_000, 180_000, 900_000].map((elapsed) =>
+  brainRate(brainActivity, brainStarted + elapsed)), [1, 1.5, 2, 4, 4]);
+assert.equal(brainRate({ ...brainActivity, state: "done" }, brainStarted + 60_000), 1);
 console.log("Done UI assertions passed");

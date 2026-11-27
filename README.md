@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.17.26**.
+Current extension version: **1.17.27**.
 
 Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
 Each image adds a numbered pill at the cursor and travels with the original screenshot;
@@ -136,4 +136,4 @@ annotations. For browser debugging alongside annotations, install
 in your coding agent's MCP client. It lets the agent inspect the live page,
 console, network requests, and performance traces. Anno Pro Max works without it.
 
-The working brain icon uses rendered turntable frames from the [Innerscene Brain model](https://www.innerscene.com/tools/library/3d-parts/brain-10d8f88f), released under CC0. The frames ship with the extension.
+The working brain icon uses rendered turntable frames from the [Innerscene Brain model](https://www.innerscene.com/tools/library/3d-parts/brain-10d8f88f), released under CC0. The frames ship with the extension. The brain spins faster as a run ages, up to four times its initial speed.
