@@ -1623,7 +1623,7 @@ function brainPlaybackRate(activity, now = Date.now()) {
   const seconds = Math.floor(elapsed / 1000);
   if (seconds <= 60)
     return 1 + seconds / 60;
-  return Math.min(8, 2 + (seconds - 60) / 20);
+  return 2 + (seconds - 60) / 20;
 }
 
 function updateActivityClock() {
