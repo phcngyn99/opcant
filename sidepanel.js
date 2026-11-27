@@ -1196,33 +1196,37 @@ function historySummary(snapshots, totalCount) {
   return text;
 }
 
-function donePromptEditor(entry) {
-  const mirror = h("div", { className: "done-prompt-mirror", attrs: { "aria-hidden": "true" } },
-    promptDisplayNodes(state.editDonePrompt, true));
-  const syncScroll = (textarea) => {
-    mirror.parentElement.scrollTop = textarea.scrollTop;
+function readDonePrompt(editor) {
+  const readNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE)
+      return node.textContent;
+    if (node.dataset?.promptToken)
+      return node.dataset.promptToken;
+    if (node.nodeName === "BR")
+      return "\n";
+    const text = Array.from(node.childNodes, readNode).join("");
+    return node !== editor && ["DIV", "P"].includes(node.nodeName) ? "\n" + (text === "\n" ? "" : text) : text;
   };
-  const textarea = h("textarea", {
-    className: "done-prompt",
-    text: state.editDonePrompt,
-    attrs: { "aria-label": `Edit prompt for ${entry.tag || "annotation"}`, rows: 3 },
-    on: {
-      input: (event) => {
-        state.editDonePrompt = event.target.value;
-        mirror.replaceChildren(...promptDisplayNodes(state.editDonePrompt, true));
-        syncScroll(event.target);
-      },
-      scroll: (event) => syncScroll(event.target),
-      keydown: (event) => { if (event.key === "Escape") cancelDoneEdit(); }
-    }
-  });
-  return h("div", { className: "done-prompt-editor" }, [
-    textarea,
-    h("div", { className: "done-prompt-overlay" }, [mirror])
-  ]);
+  return readNode(editor);
 }
 
-function promptDisplayNodes(prompt, mirror = false) {
+function donePromptEditor(entry) {
+  return h("div", {
+    className: "done-prompt",
+    attrs: {
+      contenteditable: "plaintext-only",
+      role: "textbox",
+      "aria-multiline": "true",
+      "aria-label": `Edit prompt for ${entry.tag || "annotation"}`
+    },
+    on: {
+      input: (event) => { state.editDonePrompt = readDonePrompt(event.currentTarget); },
+      keydown: (event) => { if (event.key === "Escape") cancelDoneEdit(); }
+    }
+  }, promptDisplayNodes(state.editDonePrompt, true));
+}
+
+function promptDisplayNodes(prompt, editing = false) {
   const nodes = [];
   let offset = 0;
   for (const match of prompt.matchAll(/@<((?: > |[^>\n])+)>|\[(IMG #\d+|Image(?: \d+)?)\]/g)) {
@@ -1232,12 +1236,12 @@ function promptDisplayNodes(prompt, mirror = false) {
     const label = image?.replace(/^Image (\d+)$/, "IMG #$1") || tag || "element";
     nodes.push(h("span", {
       className: `prompt-pill ${image ? "prompt-image" : "prompt-mention"}`,
-      text: mirror ? token : label,
-      attrs: { title: selector || image, "data-label": mirror ? label : null }
+      text: label,
+      attrs: { title: selector || image, "data-prompt-token": editing ? token : null, contenteditable: editing ? "false" : null }
     }));
     offset = match.index + token.length;
   }
-  nodes.push(document.createTextNode(prompt.slice(offset) + (mirror ? "\u200b" : "")));
+  nodes.push(document.createTextNode(prompt.slice(offset)));
   return nodes;
 }
 
@@ -1749,7 +1753,7 @@ function buildUI() {
   return root;
 }
 
-const FOCUSABLE = "button, input, textarea, select, [data-task-scroll]";
+const FOCUSABLE = "button, input, textarea, select, .done-prompt, [data-task-scroll]";
 
 function motionCardAttrs(section, ids = []) {
   return { "data-motion-section": section, "data-motion-ids": JSON.stringify(ids) };
@@ -1865,7 +1869,8 @@ function render() {
     state.focusDoneEdit = false;
     const donePrompt = ui.querySelector(".done-prompt");
     donePrompt?.focus({ preventScroll: true });
-    donePrompt?.setSelectionRange(donePrompt.value.length, donePrompt.value.length);
+    if (donePrompt)
+      window.getSelection()?.collapse(donePrompt, donePrompt.childNodes.length);
   }
   const queueEdit = ui.querySelector(".queue-edit");
   if (queueEdit) {
@@ -2041,7 +2046,7 @@ async function pollActivity(pushed = false) {
   if (!state.claim || state.loading || state.pending || document.hidden || pollingActivity)
     return;
   const active = document.activeElement;
-  if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT"))
+  if (active && (active.isContentEditable || active.tagName === "TEXTAREA" || active.tagName === "INPUT"))
     return;
   const activeWork = state.activity?.state === "working" || state.activity?.state === "queued" ||
     state.queue.some((entry) => entry.waitingToSend) ||

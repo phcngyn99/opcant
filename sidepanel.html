@@ -620,7 +620,7 @@
       .done-detail { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
       .done-detail .selection-preview-button,
       .done-detail .sent-prompt,
-      .done-detail .done-prompt-editor { grid-column: 1 / -1; min-width: 0; }
+      .done-detail .done-prompt { grid-column: 1 / -1; min-width: 0; }
       .done-detail .done-entry-select {
         grid-column: 1 / -1;
         min-width: 0;
@@ -633,55 +633,22 @@
       }
       .done-detail .done-resend { grid-column: 1 / -1; }
       .done-shot-error { grid-column: 1 / -1; color: var(--red-ink); font: var(--font-size-sm)/1.4 var(--sans); }
-      .done-prompt-editor { position: relative; }
-      .done-prompt-overlay {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        pointer-events: none;
-        border-radius: var(--r);
-      }
-      .done-prompt-mirror {
-        padding: var(--spacing-2);
-        font: var(--font-size-sm)/1.45 var(--sans);
-        white-space: pre-wrap;
-        overflow-wrap: break-word;
-        color: var(--ink);
-      }
-      .done-prompt-mirror .prompt-pill {
-        position: relative;
-        color: transparent;
-        font-size: inherit;
-        padding: 0;
-        white-space: inherit;
-        box-decoration-break: clone;
-      }
-      .done-prompt-mirror .prompt-pill::after {
-        content: attr(data-label);
-        position: absolute;
-        inset: 0;
-        text-align: center;
-        font-size: var(--font-size-xs);
-        white-space: nowrap;
-        color: var(--color-on-accent);
-      }
-      .done-prompt-mirror .prompt-image::after { color: var(--color-text-purple); }
       .done-prompt {
         display: block;
         width: 100%;
         scrollbar-width: none;
         min-width: 0;
-        resize: vertical;
+        min-height: 4.5em;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
         border: 0;
         border-radius: var(--r);
         padding: var(--spacing-2);
-        color: transparent;
-        caret-color: var(--ink);
+        color: var(--ink);
         background: var(--field);
         box-shadow: inset 0 0 0 1px var(--line);
         font: var(--font-size-sm)/1.45 var(--sans);
       }
-      .done-prompt::selection { color: transparent; }
       .sent-detail .selection-preview-button { width: 100%; }
       .sent-detail .selection-preview { width: 100%; max-height: 220px; object-fit: contain; }
       .sent-prompt {

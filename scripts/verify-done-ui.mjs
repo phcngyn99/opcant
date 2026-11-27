@@ -124,7 +124,16 @@ assert.equal(display[1].attrs.title, ":scope > div > button:nth-of-type(2)");
 assert.equal(display[3].text, "IMG #2");
 assert.equal(display[4], ".");
 const mirrored = displayPrompt("Use @<:scope > button> and [IMG #1]", true);
-assert.equal(mirrored[1].text, "@<:scope > button>");
-assert.equal(mirrored[1].attrs["data-label"], "button");
-assert.equal(mirrored[3].attrs["data-label"], "IMG #1");
+assert.equal(mirrored[1].text, "button");
+assert.equal(mirrored[1].attrs["data-prompt-token"], "@<:scope > button>");
+assert.equal(mirrored[3].attrs["data-prompt-token"], "[IMG #1]");
+const readDonePrompt = vm.runInNewContext(panel.slice(
+  panel.indexOf("function readDonePrompt("), panel.indexOf("function donePromptEditor(")
+) + "\nreadDonePrompt", { Node: { TEXT_NODE: 3 } });
+assert.equal(readDonePrompt({ childNodes: [
+  { dataset: { promptToken: "@<:scope > h2:nth-of-type(1)>" } },
+  { nodeType: 3, textContent: " to orange" },
+  { nodeName: "DIV", childNodes: [{ nodeType: 3, textContent: "Compare " },
+    { dataset: { promptToken: "[IMG #1]" } }] }
+] }), "@<:scope > h2:nth-of-type(1)> to orange\nCompare [IMG #1]");
 console.log("Done UI assertions passed");
