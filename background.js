@@ -2708,15 +2708,19 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
     const targetSentAt = {};
     const targetExecutionIds = {};
     const targetTaskCounts = {};
+    const currentHistory = await reconcileSentHistory(scope, claim);
     if (groups.subagent.length) {
+      const pastSubTargets = currentHistory.flatMap((record) =>
+        (record.targetSessionIds || []).filter((id) => id !== claim.sessionId));
+      const pendingSub = pastSubTargets.find((id) => hasPendingExecution(currentHistory, id));
       try {
-        targets.subagent = await ensureSendTarget(claim, "subagent");
+        targets.subagent = pendingSub || (groups.subagent[0].waitingToSend ? pastSubTargets[0] : null)
+          || await ensureSendTarget(claim, "subagent");
         rememberTrackedSession(tab.id, targets.subagent);
       } catch (error) {
         errors.push(error instanceof Error ? error.message : String(error));
       }
     }
-    const currentHistory = await reconcileSentHistory(scope, claim);
     for (const mode of ["main", "subagent"]) {
       const group = groups[mode];
       if (!group.length)
@@ -2746,20 +2750,20 @@ async function sendQueuedAnnotationsUnlocked(tab, { pageToast = true, waitingOnl
         executionId: baselineActivity.executionId
       };
       targetSentAt[sessionId] = Date.now();
-      const groupIds = new Set(group.map((entry) => entry.id));
-      for (const id of groupIds) attemptedIds.add(id);
-      await annotationQueues.setWaiting(scope, groupIds, false);
-      for (const entry of group) {
-        if (entry?.screenshot?.dataUrl && entry.id)
-          await doneReplayStore.save(scope, attemptId, entry.id, entry.screenshot.dataUrl).catch(() => {});
-        if (entry.attachment)
-          await doneReplayStore.save(scope, attemptId, attachmentKey(entry.id), entry.attachment).catch(() => {});
-      }
-      const result = await deliverQueueEntries(tab, claim, scope, sessionId, group);
+      const [entry, ...remainder] = group;
+      attemptedIds.add(entry.id);
+      await annotationQueues.setWaiting(scope, new Set([entry.id]), false);
+      if (entry?.screenshot?.dataUrl && entry.id)
+        await doneReplayStore.save(scope, attemptId, entry.id, entry.screenshot.dataUrl).catch(() => {});
+      if (entry.attachment)
+        await doneReplayStore.save(scope, attemptId, attachmentKey(entry.id), entry.attachment).catch(() => {});
+      const result = await deliverQueueEntries(tab, claim, scope, sessionId, [entry]);
       sent += result.sent;
-      if (result.sent > 0)
+      if (result.sent > 0) {
         targetTaskCounts[sessionId] = result.sent;
-      else {
+        for (const waiting of remainder)
+          waitingIds.add(waiting.id);
+      } else {
         delete targetSentAt[sessionId];
         delete targetExecutionIds[sessionId];
       }

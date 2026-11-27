@@ -323,7 +323,7 @@ function historyJson(tabId) {
 {
   const tab = 101;
   setClaim(tab);
-  const ids = [await seedEntry(tab, "one"), await seedEntry(tab, "two"), await seedEntry(tab, "three")];
+  const ids = [await seedEntry(tab, "one"), await seedEntry(tab, "two", { targetMode: "subagent" }), await seedEntry(tab, "three", { targetMode: "subagent" })];
   setAnnotationBehaviors(["ok", new Error("connection refused")]);
   const res = await sandbox.sendQueuedAnnotations({ id: tab });
   assert.equal(res.ok, false, "1: send reports failure");
@@ -405,16 +405,17 @@ function historyJson(tabId) {
   setAnnotationBehaviors(["ok", "ok"]);
   const res = await sandbox.sendQueuedAnnotations({ id: tab });
   assert.equal(res.ok, true, "4: send reports success");
-  assert.equal(res.sent, 2, "4: both entries sent");
-  assert.equal(annotationQueues.list(scopeOf(tab)).length, 0, "4: confirmed-sent entries removed");
+  assert.equal(res.sent, 1, "4: one entry sent");
+  assert.equal(res.waiting, 1, "4: the next entry waits in the extension");
+  assert.deepEqual(Array.from(annotationQueues.list(scopeOf(tab)), (entry) => [entry.comment, entry.waitingToSend]), [["n", true]], "4: only queued entry remains");
   const hist = annotationQueues.listHistory(scopeOf(tab));
   assert.equal(hist[0].status, "sent", "4: history status sent");
-  assert.equal(hist[0].sentCount, 2, "4: history sentCount");
+  assert.equal(hist[0].sentCount, 1, "4: history sentCount");
   assert.equal(hist[0].targetSessionIds?.[0], "sess-104", "4: sent history tracks the resolved main target");
   assert.equal(hist[0].targetExecutionIds?.["sess-104"]?.instanceId, "plugin-test", "4: sent history stores the plugin instance baseline");
   assert.equal(hist[0].targetExecutionIds?.["sess-104"]?.executionId, 0, "4: sent history stores the execution counter baseline");
   assert.equal(hist[0].completedAt, null, "4: send delivery alone does not mark task done");
-  console.log("PASS 4: full success drains queue and logs a sent attempt");
+  console.log("PASS 4: first send leaves subsequent note waiting locally");
 }
 
 {
@@ -642,15 +643,24 @@ function historyJson(tabId) {
   await seedEntry(tab, "sub b", { targetMode: "subagent" });
   const res = await sandbox.sendQueuedAnnotations({ id: tab });
   assert.equal(res.ok, true, "14: shared sub send ok");
-  assert.equal(res.sent, 2, "14: both sub items delivered");
-  assert.equal(annotationQueues.list(scopeOf(tab)).length, 0, "14: queue drained");
+  assert.equal(res.sent, 1, "14: first sub item delivered");
+  assert.equal(res.waiting, 1, "14: second sub item waits");
   assert.equal(ensureTargetCalls.length, 1, "14: one shared ensure-target for sub");
-  assert.equal(annotationBodies.length, 2, "14: two annotation posts");
+  assert.equal(annotationBodies.length, 1, "14: one annotation post before completion");
   assert.ok(annotationBodies.every((b) => b?.sessionId === "target-subagent-1"), "14: both posts use shared sub id");
   assert.equal(JSON.stringify(annotationQueues.listHistory(scopeOf(tab))[0].targetSessionIds), JSON.stringify(["target-subagent-1"]), "14: sub-only batch tracks only its delivered target");
   assert.equal(claimedTabs.get(tab).sessionId, "sess-shared-sub", "14: claim remains main");
   assert.ok(claimedTabs.get(tab).trackedSessionIds.includes("target-subagent-1"), "14: tracks sub session");
-  console.log("PASS 14: two sub items share one ensure-target; claim stays main");
+  const done = { status: 200, payload: {
+    activity: { state: "done", updatedAt: Date.now() + 1000, instanceId: "plugin-test", executionId: 1 }
+  } };
+  fetchPlan.activity = Array(8).fill(done);
+  await sandbox.runMessageAction({ type: "panel_get_state" }, { id: tab });
+  fetchPlan.activity = [];
+  assert.equal(ensureTargetCalls.length, 1, "14: queued note reuses its sub target");
+  assert.equal(annotationBodies.length, 2, "14: second post follows completion");
+  assert.equal(annotationBodies[1].sessionId, "target-subagent-1");
+  console.log("PASS 14: Sub delivers one note at a time and reuses the same target");
 }
 
 {
@@ -747,16 +757,17 @@ function historyJson(tabId) {
   setClaim(tab, "sess-partial-serial");
   await seedEntry(tab, "delivered prompt");
   await seedEntry(tab, "retry prompt");
-  setAnnotationBehaviors(["ok", new Error("connection refused")]);
+  setAnnotationBehaviors(["ok"]);
   const first = await sandbox.sendQueuedAnnotations({ id: tab });
-  assert.equal(first.ok, false, "18: first attempt is partial");
+  assert.equal(first.ok, true, "18: first note is sent");
   assert.equal(first.history.targetTaskCounts?.["sess-partial-serial"], 1, "18: partial record tracks delivered prompt count");
   setAnnotationBehaviors([]);
   const retry = await sandbox.sendQueuedAnnotations({ id: tab });
   assert.equal(retry.ok, true, "18: retry is accepted while the delivered prompt finishes");
-  assert.equal(retry.waiting, 1, "18: partial target keeps serialization lock");
+  assert.equal(retry.waiting, 1, "18: target keeps serialization lock");
+  assert.equal(annotationBodies.length, 1, "18: retry cannot post the second note while the first is unresolved");
   assert.equal(annotationQueues.list(scopeOf(tab)).length, 1, "18: retry prompt remains queued");
-  console.log("PASS 18: partial sends track delivered work and serialize retries");
+  console.log("PASS 18: pending work prevents a second HTTP delivery to the same target");
 }
 
 {
