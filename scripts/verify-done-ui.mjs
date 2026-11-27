@@ -47,6 +47,9 @@ const renderMarker = vm.runInNewContext([
   "historyMarkNode"
 ].join("\n"), { document: { createElement, createElementNS: createElement } });
 
+const submittedMarker = renderMarker("sent", false, {});
+assert.equal(submittedMarker.children[0].innerHTML, panel.match(/send: '([^']+)'/)[1],
+  "submitted cards use a send icon instead of a completion check");
 for (const [status, mark] of [["partial", "~"], ["failed", "!"]]) {
   const node = renderMarker(status, false, { mark });
   assert.equal(node.children[0].textContent, mark);

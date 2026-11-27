@@ -1171,7 +1171,7 @@ function historyStatus(attempt) {
 }
 
 const HISTORY_BADGES = {
-  sent: { label: "Sent", mark: "✓" },
+  sent: { label: "Sent to OpenCode" },
   partial: { label: "Partly sent", mark: "~" },
   failed: { label: "Failed", mark: "!" }
 };
@@ -1297,7 +1297,7 @@ function historyMarkNode(status, working, badge) {
     working
       ? h("span", { className: "spinner" }, [icon("spinner")])
       : status === "sent"
-        ? icon("check")
+        ? icon("send")
         : h("span", { text: badge.mark })
   ]);
 }
