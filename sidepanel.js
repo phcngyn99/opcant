@@ -1371,7 +1371,7 @@ function historyItemNode(attempt, working) {
   const summary = snapshots.length
     ? snapshots.map(entryPromptText).join("\n")
     : historyCountLabel(attempt?.totalCount);
-  const expandable = status === "sent" && snapshots.length > 0;
+  const expandable = snapshots.length > 0;
   const expanded = expandable && state.openAttemptId === attempt.attemptId;
   const toggle = () => {
     state.openAttemptId = expanded ? null : attempt.attemptId;

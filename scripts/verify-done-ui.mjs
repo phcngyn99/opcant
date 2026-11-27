@@ -136,4 +136,5 @@ assert.equal(readDonePrompt({ childNodes: [
   { nodeName: "DIV", childNodes: [{ nodeType: 3, textContent: "Compare " },
     { dataset: { promptToken: "[IMG #1]" } }] }
 ] }), "@<:scope > h2:nth-of-type(1)> to orange\nCompare [IMG #1]");
+assert.match(panelCss, /\.queue-comment, \.history-summary\s*\{[^}]*-webkit-line-clamp:\s*3;/);
 console.log("Done UI assertions passed");
