@@ -6,7 +6,7 @@ screenshots and context into that session.
 Repo `opcant` is a GPL-3.0 fork of the
 [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 
-Current extension version: **1.17.32**.
+Current extension version: **1.17.33**.
 
 Paste up to three PNG, JPEG, or WebP images (up to 2 MB each) into a Pick note.
 Each image adds a numbered pill at the cursor and travels with the original screenshot;
@@ -42,7 +42,7 @@ Click a chat to connect and start Pick. Drag the note composer by its header or 
 For an element pick, the chevron opens its descendant tree. Type `@` and an optional tag, ID, or class to filter the
 tree. Choose a row or click the element on the page to insert a selector
 relative to the original pick. The composer shows compact pills such as
-`@button-2` and sends the full selector with the note. Hover over a pill to highlight
+a short element name and sends the full selector with the note. Hover over a pill to highlight
 the element and show its selector and size. Open **CSS** to inspect computed
 styles for the picked element or a row selected while browsing the tree.
 
@@ -55,7 +55,7 @@ styles for the picked element or a row selected while browsing the tree.
    ln -sfn "$PWD/plugin" ~/.config/opencode/plugins/opencode-annotate-repo
    ```
 
-2. Add `"./plugins/opencode-annotate-repo/v2/index.js"` to `plugins` in
+2. Add `"./plugins/opencode-annotate-repo"` to `plugins` in
    `~/.config/opencode/opencode.jsonc`. Restart OpenCode and open a chat.
 
 3. `chrome://extensions` → Developer mode → **Load unpacked** → this checkout.
@@ -104,7 +104,7 @@ The extension cannot start OpenCode itself.
 While picking, page scrolling is locked and the panel shows a centered **Done** button. Composer and mode
 menu clamp to the viewport on small screens. To do and In progress have
 chevrons, plain counts, and **Clear**. Failed sends keep unsent items for
-retry. Dark is the default; the footer theme button switches light and dark.
+retry. The panel uses a dark theme.
 
 ## Develop
 
@@ -114,6 +114,7 @@ for file in background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js inje
 done
 node scripts/verify-send-loss-proof.mjs
 node scripts/verify-done-replay.mjs
+node scripts/verify-done-ui.mjs
 node scripts/verify-selection-hierarchy.mjs
 python3 -m http.server 4180
 ```

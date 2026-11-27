@@ -29,6 +29,7 @@ for file in background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js inje
 done
 node scripts/verify-send-loss-proof.mjs          # must pass all cases
 node scripts/verify-done-replay.mjs              # must pass all cases
+node scripts/verify-done-ui.mjs                  # must pass all cases
 node scripts/verify-selection-hierarchy.mjs      # must pass all cases
 python3 -m http.server 4180                      # preview, from repo root
 ```
@@ -58,7 +59,7 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
 - Activity chip states: queued, working, done, failed, cancelled. Terminal states
   show no relative time.
 - Reload pill appears only when a run finishes.
-- Dark is the default. Theme choice is remembered in `chrome.storage.local`.
+- The panel uses a dark theme.
 - Picker: click a session row to connect (`connect_tab_to_session`). That is
   how the extension opens/links a chat. Sort running chats first. Do not gray
   rows out.
@@ -77,8 +78,7 @@ Also `?activity=working`, `?activity=failed`, and no query for the picker.
 - `Clear` to-do / in-progress refresh state after draining. `Copy unsent`
   remains available after failed delivery. Send stays visible while connected
   (text label only, no plane icon).
-- In progress collapsed row shows prompt + ellipsis; expand shows image + full
-  prompt.
+- Task cards preview up to two lines. Expand an In progress card for the screenshot and full prompt.
 - Header stays one line at 340px. No toolbar action badge overlays on the logo.
 - Composer, toolbar, and mode menu clamp to the viewport (narrow/short screens).
 
@@ -96,8 +96,7 @@ Add a type to `MESSAGE_TYPE` in `background.js` or it is silently ignored.
 
 - Symlinked as `~/.config/opencode/plugins/opencode-annotate-repo` →
   `<repo>/plugin`.
-- Config: `"./plugins/opencode-annotate-repo/v2/index.js"`. An absolute path is
-  ignored silently.
+- Config: `"./plugins/opencode-annotate-repo"`. OpenCode 2.3.2 expects a directory and loads its `server.js` entry point.
 - Restart OpenCode after plugin edits. Without `/activity`, the panel still works
   but shows no status and hides close-inactive.
 - Ports `39240-39260`, first free wins. Browser and OpenCode must share

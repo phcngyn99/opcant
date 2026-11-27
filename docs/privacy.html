@@ -15,7 +15,7 @@
 <body>
 <h1>Privacy Policy</h1>
 <p><strong>Anno Pro Max</strong> - Chrome extension<br>
-Last updated: November 2026</p>
+Last updated: November 27, 2026</p>
 
 <h2>What this extension does</h2>
 <p>The extension connects a browser tab to your own local <a href="https://opencode.ai">OpenCode</a> session so you can select an element, an area, or the visible tab, write a comment, and send its screenshot and context to that session. You choose the chat in the side panel by clicking a session row under &ldquo;Connect to a chat.&rdquo;</p>
@@ -34,7 +34,7 @@ Last updated: November 2026</p>
 <p>The extension sends no analytics or crash reports and uses no account system.</p>
 
 <h2>How data is stored</h2>
-<p>Tab claims, queued annotations, and send history use <code>chrome.storage.local</code> in Chrome. That storage persists across browser restarts. Successfully sent entries leave the queue. Unsent entries stay in the chat's queue after a failed send or disconnect, so you can retry or remove them. Send history stores annotation details. Queued screenshots and pasted images are stored in the browser's IndexedDB on your device until the entry is removed, delivered, or its OpenCode session is gone. The open panel also keeps recent sent screenshots in memory for preview. Theme preference uses <code>chrome.storage.local</code> too.</p>
+<p>Tab claims, queued annotations, and send history use <code>chrome.storage.local</code> in Chrome. That storage persists across browser restarts. Successfully sent entries leave the queue. Unsent entries stay in the chat's queue after a failed send or disconnect, so you can retry or remove them. Send history stores annotation details. IndexedDB on your device stores queued screenshots and pasted images. After delivery, it can retain a replay copy for Done and Resend until the history record is removed or pruned. The open panel also keeps recent previews in memory.</p>
 <p>The plugin writes attached screenshots under <code>XDG_RUNTIME_DIR</code> or the operating system's temporary directory. Pasted images keep their note numbers and are named <code>IMG #1</code>, <code>IMG #2</code>, <code>IMG #3</code>. It removes files older than seven days on startup.</p>
 
 <h2>Permissions and why they are needed</h2>
@@ -44,15 +44,15 @@ Last updated: November 2026</p>
   <tr><td><code>sidePanel</code></td><td>Hosts the extension's user interface in Chrome's side panel.</td></tr>
   <tr><td><code>tabs</code></td><td>Identifies the active tab so annotations are attached to the correct session.</td></tr>
   <tr><td><code>scripting</code></td><td>Injects the element-selection and screenshot-cropping code into the page being annotated.</td></tr>
-  <tr><td><code>storage</code></td><td>Remembers claims, queues, history, and theme preference.</td></tr>
+  <tr><td><code>storage</code></td><td>Remembers claims, queues, history, and panel preferences.</td></tr>
   <tr><td><code>notifications</code></td><td>Reports when OpenCode finishes an annotation run.</td></tr>
 </table>
 
 <h2>Your control</h2>
-<p>Remove pending comments individually or clear the queue from its menu. The Sent section can clear the extension’s send records. Disconnecting a tab removes its claim. Removing the extension clears its browser storage. OpenCode keeps its own chat history and screenshot files separately.</p>
+<p>Remove pending comments individually or clear the queue from its menu. Use the In progress or Done controls to clear send records. Done Clear removes completed records and their stored replay images. Disconnecting a tab removes its claim. Removing the extension clears its browser storage. OpenCode keeps its own chat history and screenshot files separately.</p>
 
 <h2>Source code</h2>
-<p>The extension is open source under GPL-3.0: <a href="https://github.com/eagleeyejack/opencode-chrome-annotation-extension">github.com/eagleeyejack/opencode-chrome-annotation-extension</a>. It is a fork of <a href="https://github.com/JodusNodus/opencode-chrome-annotation">JodusNodus/opencode-chrome-annotation</a>. This project is an independent project and is not affiliated with OpenAI or OpenCode.</p>
+<p>The extension is open source under GPL-3.0: <a href="https://github.com/phcngyn99/opcant">github.com/phcngyn99/opcant</a>. It is a fork of <a href="https://github.com/JodusNodus/opencode-chrome-annotation">JodusNodus/opencode-chrome-annotation</a>. This project is an independent project and is not affiliated with OpenAI or OpenCode.</p>
 
 <h2>Contact</h2>
 <p>Open a GitHub issue at the repository above if you have questions about this policy.</p>

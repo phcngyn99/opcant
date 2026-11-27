@@ -15,11 +15,11 @@ Add the relative path to the existing `plugins` array in
 
 ```jsonc
 {
-  "plugins": ["./plugins/opencode-annotate-repo/v2/index.js"]
+  "plugins": ["./plugins/opencode-annotate-repo"]
 }
 ```
 
-Restart OpenCode and open a chat. The plugin binds the first free port from
+OpenCode 2.3.2 loads the plugin directory through `server.js`, which routes to the bundled v2 implementation. Restart OpenCode and open a chat. The plugin binds the first free port from
 `39240` through `39260` on `127.0.0.1`. To find instances and check their status,
 run:
 
@@ -77,34 +77,28 @@ after changing browser code.
    thumbnail if you need to inspect the crop. Click a queued comment to edit it. Autosave keeps the editor open while you
    type. Blur or **Cmd+Enter** or **Ctrl+Enter** ends the edit. **Esc** discards
    changes since the last successful save.
-6. Choose **Send** in the panel (label only, no plane icon). If delivery
+6. Choose **Send** in the panel. A paper plane animates on send when motion is enabled. If delivery
    fails, retry or use **Copy unsent**. Successfully delivered items leave the
-   queue. **Send** stays visible and is disabled when the queue is empty.
+   queue. **Send** stays visible and is disabled when there are no unscheduled notes in **To do**.
 
 Menus and controls:
 
 - **Back to chats** disconnects the tab. The old chat's queue remains available
   when you reconnect to that chat.
-- **To do** and **In progress** headers always show (with chevrons). Each has a
+- **To do**, **In progress**, and **Done** have independent scrolling lists and each has a
   **Clear** button. Counts have no badge fill. Queue rows show a Main/Sub
   target badge.
 - While picking, the panel shows a centered **Done** control. The page toolbar
   also uses text **Done**.
-- Click a **In progress** row to expand image + full prompt. Collapsed row shows the
-  prompt with ellipsis. **×** clears that send record.
-- **Done** holds a sent batch after every target chat reports completion. Use
-  the pencil to edit one prompt, then the **Resend** button under the
-  prompt field sends it with its original screenshot. The main **Send** button
-  always acts on the queue. **Esc** or the card’s **×** cancels editing. Outside edit mode, **×** clears the Done record.
+- Click an **In progress** card to see the screenshot and full prompt. Collapsed cards preview up to two lines. A spinner marks **Working**, and a clock marks **Queued**. Click a locally queued prompt to edit it before delivery.
+- **Done** shows up to ten completed annotations. Use the pencil to edit a prompt. **Resend** queues it with the original screenshot and pasted images. **Esc** or **×** cancels editing, and **Clear** removes completed history.
 - While a pick target is locked, **↑** grows the selection to the parent
   element and **↓** selects the child you came from, or the first child.
   Climbs stop at the page root. The step buttons beside the note do the same.
   While a note mention is active, **↑**/**↓** move through the mention
   candidates and **Alt+↑**/**Alt+↓** keep controlling the selection.
-- Send delivers available Main and Sub groups independently. Notes waiting
-  on a busy target retry automatically while the connected panel is open.
-- Dark is the default. The theme button in the panel footer switches the panel
-  and page controls between light and dark.
+- Each target receives one annotation at a time. Main and Sub can work independently. Waiting notes stay in the extension and send as the target becomes free while the connected panel is open. The plugin pushes activity changes to the panel.
+- The panel uses a dark theme. The working brain spins faster as the run ages. Reduced motion keeps it still.
 - **Alt+Shift+S** starts annotation mode on the connected tab. Rebind shortcuts
   at `chrome://extensions/shortcuts`.
 
@@ -137,9 +131,7 @@ failed, or cancelled. A header reload control appears when the run finishes
 | No activity chip | Check `/activity` on the plugin's port. Use the bundled v2 plugin for status. |
 | Page still shows old content | Use **Reload page** after the agent finishes. |
 
-The annotation and delivery flow was exercised on macOS with headed Chrome for
-Testing and OpenCode 2.3.2. The test used a disposable chat and a local model
-fixture.
+The sequential delivery flow was exercised on macOS with the installed Chrome extension and a disposable OpenCode 2.3.2 chat.
 
 See the [privacy policy](privacy.html) for storage and data handling.
 
