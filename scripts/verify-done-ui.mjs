@@ -137,4 +137,7 @@ assert.equal(readDonePrompt({ childNodes: [
     { dataset: { promptToken: "[IMG #1]" } }] }
 ] }), "@<:scope > h2:nth-of-type(1)> to orange\nCompare [IMG #1]");
 assert.match(panelCss, /\.queue-comment, \.history-summary\s*\{[^}]*-webkit-line-clamp:\s*3;/);
+assert.match(panelCss, /\[data-task-scroll\]:has\(\.sent-details, \.queue-edit\)\s*\{[^}]*overscroll-behavior-y:\s*auto;/);
+for (const editor of ["queue-edit", "done-prompt"])
+  assert.match(panelCss, new RegExp(`\\.${editor}\\s*\\{[^}]*max-height:[^}]*overflow-y:\\s*auto;`));
 console.log("Done UI assertions passed");
