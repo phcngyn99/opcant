@@ -3,7 +3,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const panel = fs.readFileSync(new URL("../sidepanel.js", import.meta.url), "utf8");
-const panelCss = fs.readFileSync(new URL("../sidepanel.html", import.meta.url), "utf8");
+const panelCss = fs.readFileSync(new URL("../sidepanel.css", import.meta.url), "utf8");
 const composer = fs.readFileSync(new URL("../injected/selection.js", import.meta.url), "utf8");
 
 assert.ok(panel.includes("done: []"), "panel state tracks completed batches");

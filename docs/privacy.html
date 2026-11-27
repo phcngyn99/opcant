@@ -18,7 +18,7 @@
 Last updated: November 27, 2026</p>
 
 <h2>What this extension does</h2>
-<p>The extension connects a browser tab to your own local <a href="https://opencode.ai">OpenCode</a> session so you can select an element, an area, or the visible tab, write a comment, and send its screenshot and context to that session. You choose the chat in the side panel by clicking a session row under &ldquo;Connect to a chat.&rdquo;</p>
+<p>Anno Pro Max connects a browser tab to your local <a href="https://opencode.ai">OpenCode</a> chat. Choose a chat in the side panel, then send a note with a screenshot and context.</p>
 
 <h2>What data is handled</h2>
 <ul>
@@ -34,7 +34,7 @@ Last updated: November 27, 2026</p>
 <p>The extension sends no analytics or crash reports and uses no account system.</p>
 
 <h2>How data is stored</h2>
-<p>Tab claims, queued annotations, and send history use <code>chrome.storage.local</code> in Chrome. That storage persists across browser restarts. Successfully sent entries leave the queue. Unsent entries stay in the chat's queue after a failed send or disconnect, so you can retry or remove them. Send history stores annotation details. IndexedDB on your device stores queued screenshots and pasted images. After delivery, it can retain a replay copy for Done and Resend until the history record is removed or pruned. The open panel also keeps recent previews in memory.</p>
+<p>Tab claims, queued annotations, and send history use <code>chrome.storage.local</code> in Chrome. Unsent entries survive browser restarts, failed sends, and disconnects. IndexedDB on your device stores queued screenshots and pasted images. Done and Resend can retain replay copies until history is cleared or pruned. The open panel caches recent previews in memory.</p>
 <p>The plugin writes attached screenshots under <code>XDG_RUNTIME_DIR</code> or the operating system's temporary directory. Pasted images keep their note numbers and are named <code>IMG #1</code>, <code>IMG #2</code>, <code>IMG #3</code>. It removes files older than seven days on startup.</p>
 
 <h2>Permissions and why they are needed</h2>

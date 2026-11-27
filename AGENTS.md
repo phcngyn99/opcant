@@ -1,135 +1,64 @@
-# AGENTS.md — opcant (product: Anno Pro Max)
+# Anno Pro Max development
 
-Chrome MV3 side panel and OpenCode plugin. Product name in the UI is
-**Anno Pro Max**. Annotate an element or area on the page, then send the cropped
-screenshot and context to a local OpenCode chat.
-
-Long-lived decisions live in [MEMORY.md](MEMORY.md). Read it before changing
-architecture. Append to it; never rewrite history there.
+Anno Pro Max is a no-build Chrome MV3 side panel and OpenCode plugin. Read
+[MEMORY.md](MEMORY.md) before changing architecture. Append decisions to its
+history. Run `bash scripts/check.sh` before landing work.
 
 ## Layout
 
-| Path | What |
+| Path | Responsibility |
 |---|---|
-| `manifest.json`, `background.js` | Service worker: discovery, claims, capture, queue, messages |
-| `sidepanel.html` | Markup shell and all CSS (inline `<style>`) |
-| `sidepanel.js` | Panel render and state |
-| `sidepanel-picker.js` | Chat picker |
-| `sidepanel-dev.js` | Fake data for the standalone preview |
-| `injected/` | Element selection and crop helpers |
-| `plugin/v2/index.js` | Forked plugin: HTTP server, `/activity`, `running` flag |
-| `vendor/astryx/` | Astryx neutral theme, verbatim, MIT |
-| `docs/install-guide.md` | Full install walkthrough |
+| `manifest.json`, `background.js` | Extension entry, session discovery, capture, delivery, messages |
+| `background/persistence.js` | Claims, durable queues, send history, execution reconciliation, IndexedDB replay |
+| `sidepanel.html`, `sidepanel.css` | Panel shell and styles |
+| `sidepanel.js`, `sidepanel-picker.js` | Panel state and DOM, chat picker |
+| `sidepanel-dev.js` | Standalone preview data and message stubs |
+| `injected/` | Pick overlay, selection navigation, DOM metadata |
+| `plugin/server.js`, `plugin/v2/index.js` | OpenCode entry and loopback service |
+| `vendor/astryx/` | Unmodified Astryx theme, MIT |
+| `docs/install-guide.md` | Install and usage |
 
-## Commands
+Preview with `python3 -m http.server 4180`. Open `/sidepanel.html` with optional
+`?activity=working`, `?activity=done`, or `?activity=failed`.
 
-```bash
-for file in background.js sidepanel.js sidepanel-picker.js sidepanel-dev.js injected/*.js plugin/v2/index.js; do
-  node --check "$file" || exit 1
-done
-node scripts/verify-send-loss-proof.mjs          # must pass all cases
-node scripts/verify-done-replay.mjs              # must pass all cases
-node scripts/verify-done-ui.mjs                  # must pass all cases
-node scripts/verify-selection-hierarchy.mjs      # must pass all cases
-python3 -m http.server 4180                      # preview, from repo root
-```
+## Constraints
 
-Preview: `http://127.0.0.1:4180/sidepanel.html?activity=done`
-Also `?activity=working`, `?activity=failed`, and no query for the picker.
+- No React, bundler, build step, remote assets, scripts, or fonts. Keep
+  first-party code comment-free. Preserve third-party notices.
+- Use Astryx tokens and one dark palette. Use shadow rings for edges and round
+  status dots only. Keep text concise and controls keyboard-accessible.
+- The panel owns its DOM. In `h()`, false/null/undefined remove attributes,
+  and true adds an empty attribute. Pass booleans directly.
+- Register new background messages in `MESSAGE_TYPE` and mirror them in the
+  dev stub when the preview uses them.
+- Preserve one-line headers at 340 px, viewport clamping, visible focus rings,
+  and the fixed Send footer. Keep secondary actions progressively disclosed.
+- Pick must reuse `session.previewUrl`. Chrome limits captures to about two per
+  second per window and needs `activeTab` or site access. Navigation can revoke
+  `activeTab`.
 
-## Hard constraints
+## Behavior to preserve
 
-- No React, no bundler, no build step. MV3 blocks remote scripts and fonts.
-- No remote assets. UI icons are inline SVG, chat avatars are emoji, and the
-  manifest points to white pick-crosshair toolbar icons (transparent PNG).
-- Styles use Astryx tokens only: `--color-*`, `--spacing-*`, `--radius-*`,
-  `--shadow-*`, `--font-*`. No hex literals in `sidepanel.html`.
-- One palette. Light and dark resolve through `light-dark()`. Do not add a second
-  dark block.
-- Edges are `box-shadow` rings, not `border`. Only status dots are fully round.
-- `sidepanel.js` owns the DOM. If you rename a class, rename it in the file that
-  builds it, in both places.
-- Keep text concise: `Add`, `Send`, back arrow. No helper copy that the UI
-  already implies.
-
-## Behaviour that must not regress
-
-- Queue survives a failed send; retry and copy-unsent stay possible.
-- Queue editing autosaves (700 ms), blur saves, `Esc` discards, `Cmd+Enter` saves.
-- Activity chip states: queued, working, done, failed, cancelled. Terminal states
-  show no relative time.
-- Reload pill appears only when a run finishes.
-- The panel uses a dark theme.
-- Picker: click a session row to connect (`connect_tab_to_session`). That is
-  how the extension opens/links a chat. Sort running chats first. Do not gray
-  rows out.
-- Add target modes: **Main** (default) and **Sub** only. Stored on queue as
-  `targetMode`. Create sub at Send only (`/session/ensure-target`). One shared
-  target per mode per Send. Never fall back Sub posts to Main.
-- Mode chevron is enabled as soon as a target is locked (empty note OK). **Add**
-  requires non-empty note. The dropdown shows Main/Sub beside its chevron. **Add** fills
-  the remaining composer width.
-- Composer title = short tag / Full screen / Area. Full selector is `title`
-  tooltip; panel element chip copies selector on click.
-- **To do** and **In progress** always render (empty copy when empty). Section
-  chevrons stay. Counts have no badge background. Both use a **Clear** text
-  button. Rows show Main/Sub mode badge.
-- While picking, panel shows centered **Done** only (no “Pick on page”).
-- `Clear` to-do / in-progress refresh state after draining. `Copy unsent`
-  remains available after failed delivery. Send stays visible while connected
-  (text label only, no plane icon).
-- Task cards preview up to two lines. Expand an In progress card for the screenshot and full prompt.
-- Header stays one line at 340px. No toolbar action badge overlays on the logo.
-- Composer, toolbar, and mode menu clamp to the viewport (narrow/short screens).
-
-## Background messages
-
-`panel_get_state`, `panel_visibility`, `panel_start_annotation`,
-`panel_submit_annotation`, `panel_cancel_selection`, `refresh_sessions`,
-`connect_tab_to_session`, `disconnect_tab`, `send_queued_annotations`,
-`clear_queue`, `remove_queued_annotation`, `queue_shots`, `update_queue`,
-`clear_history`, `close_session`, `selection_pick`, `selection_cancel`.
-
-Add a type to `MESSAGE_TYPE` in `background.js` or it is silently ignored.
-
-## Plugin
-
-- Symlinked as `~/.config/opencode/plugins/opencode-annotate-repo` →
-  `<repo>/plugin`.
-- Config: `"./plugins/opencode-annotate-repo"`. OpenCode 2.3.2 expects a directory and loads its `server.js` entry point.
-- Restart OpenCode after plugin edits. Without `/activity`, the panel still works
-  but shows no status and hides close-inactive.
-- Ports `39240-39260`, first free wins. Browser and OpenCode must share
-  `localhost`.
-
-## Traps
-
-- `chrome.tabs.captureVisibleTab` allows ~2 calls/sec per window and needs
-  `<all_urls>` or `activeTab`; `activeTab` drops on navigation. That is why the
-  extension asks for broad site access.
-- Do not capture twice per annotation: reuse `session.previewUrl`.
-- Worktrees live in `$TMPDIR`; the finalize script removes clean ones only.
-- Never push `main` or `develop` from an agent session; use a feature branch.
-- Keep project code comment-free. Record design decisions in the docs.
+- Connect by clicking a chat. Sort running chats first and keep them active.
+  Header activity covers queued, working, done, failed, and cancelled. Show
+  the reload control after a run finishes.
+- Lock page scrolling during Pick. Keep the composer anchored during parent
+  and child navigation. Show the short target name and full selector tooltip.
+- Main is the default. Allow changing mode once locked, including with an
+  empty draft. Create the Sub target at Send. Never send Sub work to Main.
+- Preserve queue edits, 700 ms autosave, blur save, Escape cancel, and
+  Cmd/Ctrl+Enter save. Never drop failed deliveries. Keep Retry and Copy unsent.
+- Render To do, In progress, and Done with independent scrolling, two-line
+  previews, expand/collapse, and Clear. Keep Send visible while connected.
+  Deliver one task at a time per target. Preserve completed prompt and images
+  for Resend.
 
 ## Workflow
 
-1. Branch from `develop`: `git checkout -b feature/<thing>`
-2. Change code, run the checks above
-3. Update `README.md` when behaviour changes
-4. Append anything worth remembering to `MEMORY.md`
-5. Bump `manifest.json` `version` + `version_name` before merge/finish
-   (semver: patch UI/fix, minor feature, major break). Chrome needs a new
-   version string to show a reload as a real update.
-6. PR into `develop`; promote `develop` → `main`
+Branch from `develop`. Update docs for behavior changes and bump both manifest
+version fields before integration. Use a feature branch for pushes. Agents
+never push `main` or `develop`. Remove worktrees only when clean.
 
-## When adding a feature
-
-- Panel state lives in `state`, rendering in `build*Node()` functions.
-- `h()` removes attributes whose value is `false`, `null` or `undefined`, sets
-  `true` to the empty string. Passing `disabled: false` is safe; stringifying it
-  would disable the control.
-- Prefer progressive disclosure: one primary action, the rest behind `…`.
-- Every new control needs an accessible name and a visible focus ring.
-- If it adds a background message, add it to `MESSAGE_TYPE` and to the dev stub
-  in `sidepanel-dev.js` so the preview keeps working.
+OpenCode 2.3.2 loads the local plugin directory through `server.js`. The service
+uses the first free loopback port in `39240–39260`. Restart OpenCode after
+plugin edits and use the bundled activity endpoint for status and Done tracking.

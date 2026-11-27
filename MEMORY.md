@@ -554,3 +554,7 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 ## 2026-11-26 — Anno Pro Max rebrand
 
 - Product name is **Anno Pro Max**. Repository, plugin install paths, package IDs, and protocol identifiers stay compatible.
+
+## Maintenance layout
+
+- The extension entry points stay in place. Background persistence loads through `background/persistence.js`, and the panel links `sidepanel.css`. Run `bash scripts/check.sh` for the complete suite.

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import vm from "node:vm";
+import { loadBackground } from "./lib/load-background.mjs";
 
-const ROOT = new URL("..", import.meta.url);
-const backgroundSrc = fs.readFileSync(new URL("../background.js", import.meta.url), "utf8");
 
 const sessionData = {};
 const localData = {};
@@ -281,8 +278,7 @@ const sandbox = {
   console,
   indexedDB: fakeIndexedDB,
 };
-vm.createContext(sandbox);
-vm.runInContext(backgroundSrc, sandbox, { filename: "background.js" });
+loadBackground(sandbox);
 await new Promise((r) => setTimeout(r, 20));
 
 const { annotationQueues, claimedTabs, createAnnotationQueueStore, doneReplayStore } = sandbox;

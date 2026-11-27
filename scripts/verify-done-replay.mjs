@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import vm from "node:vm";
+import { loadBackground } from "./lib/load-background.mjs";
 
-const backgroundSrc = fs.readFileSync(new URL("../background.js", import.meta.url), "utf8");
 
 function fakeIndexedDB() {
   const data = new Map();
@@ -100,8 +99,7 @@ const sandbox = {
   clearTimeout: globalThis.clearTimeout,
   console
 };
-vm.createContext(sandbox);
-vm.runInContext(backgroundSrc, sandbox, { filename: "background.js" });
+loadBackground(sandbox);
 await new Promise((resolve) => setTimeout(resolve, 20));
 const { annotationQueues, claimedTabs } = sandbox;
 

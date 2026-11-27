@@ -417,7 +417,6 @@
         background: var(--color-background-muted);
         color: var(--color-text-secondary);
       }
-      /* Empty note: keep orange so mode toggle stays inviting; dim only the Add face */
       .add-split:not(.is-disabled):not(.can-add) button[type="submit"] {
         opacity: 0.55;
         cursor: default;
