@@ -48,8 +48,8 @@ const renderMarker = vm.runInNewContext([
 ].join("\n"), { document: { createElement, createElementNS: createElement } });
 
 const submittedMarker = renderMarker("sent", false, {});
-assert.equal(submittedMarker.children[0].innerHTML, panel.match(/send: '([^']+)'/)[1],
-  "submitted cards use a send icon instead of a completion check");
+assert.equal(submittedMarker.children[0].innerHTML, panel.match(/clock: '([^']+)'/)[1],
+  "queued cards use a clock icon instead of a completion check");
 for (const [status, mark] of [["partial", "~"], ["failed", "!"]]) {
   const node = renderMarker(status, false, { mark });
   assert.equal(node.children[0].textContent, mark);
@@ -145,4 +145,18 @@ assert.match(panelCss, /\.queue-comment, \.history-summary\s*\{[^}]*-webkit-line
 assert.match(panelCss, /\[data-task-scroll\]:has\(\.sent-details, \.queue-edit\)\s*\{[^}]*overscroll-behavior-y:\s*auto;/);
 for (const editor of ["queue-edit", "done-prompt"])
   assert.match(panelCss, new RegExp(`\\.${editor}\\s*\\{[^}]*max-height:[^}]*overflow-y:\\s*auto;`));
+const executionLabel = vm.runInNewContext(panel.slice(
+  panel.indexOf("function annotationExecutionLabel("), panel.indexOf("function historyItemNode(")
+) + "\nannotationExecutionLabel", { queueTargetModeLabel: (entry) => entry.targetMode === "subagent" ? "Sub" : "Main" });
+const activeEntries = [{ id: "main-a" }, { id: "sub", targetMode: "subagent" }, { id: "main-b" }, { id: "main-c" }];
+const activeAttempt = {
+  snapshots: activeEntries,
+  targetSessionIds: ["main", "sub"],
+  targetExecutionIds: { main: { instanceId: "server", executionId: 3 }, sub: { instanceId: "server", executionId: 8 } },
+  executionStates: { main: { instanceId: "server", executionId: 5, state: "working" } }
+};
+assert.deepEqual(activeEntries.map((entry) => executionLabel(activeAttempt, entry, "main")),
+  ["Awaiting confirmation", "Queued", "Working", "Queued"]);
+activeAttempt.executionStates.main.state = "between";
+assert.equal(executionLabel(activeAttempt, activeEntries[2], "main"), "Awaiting confirmation");
 console.log("Done UI assertions passed");

@@ -1171,7 +1171,7 @@ function historyStatus(attempt) {
 }
 
 const HISTORY_BADGES = {
-  sent: { label: "Sent to OpenCode" },
+  sent: { label: "Queued" },
   partial: { label: "Partly sent", mark: "~" },
   failed: { label: "Failed", mark: "!" }
 };
@@ -1297,7 +1297,7 @@ function historyMarkNode(status, working, badge) {
     working
       ? h("span", { className: "spinner" }, [icon("spinner")])
       : status === "sent"
-        ? icon("send")
+        ? icon("clock")
         : h("span", { text: badge.mark })
   ]);
 }
@@ -1360,9 +1360,38 @@ function historyDismissNode(summary, attempt, editing = false) {
   ]);
 }
 
-function historyItemNode({ attempt, snapshots, singleRecord }, working) {
+function annotationExecutionLabel(attempt, entry, mainSessionId) {
+  if (!entry || !mainSessionId)
+    return "Queued";
+  const mode = queueTargetModeLabel(entry);
+  const target = attempt.targetSessionIds?.find((id) =>
+    mode === "Main" ? id === mainSessionId : id !== mainSessionId);
+  const execution = attempt.executionStates?.[target];
+  const baseline = attempt.targetExecutionIds?.[target];
+  if (execution?.state === "done")
+    return "Finished";
+  if (execution?.state === "failed" || execution?.state === "cancelled")
+    return "Awaiting confirmation";
+  if (!execution || !baseline || execution.instanceId !== baseline.instanceId)
+    return "Queued";
+  const activeIndex = execution.executionId - baseline.executionId - 1;
+  const entries = attempt.snapshots.filter((snapshot) => queueTargetModeLabel(snapshot) === mode);
+  const index = entries.findIndex((snapshot) => snapshot.id === entry.id);
+  if (index < 0 || activeIndex < 0 || activeIndex >= entries.length)
+    return "Awaiting confirmation";
+  if (execution.state === "working" && index === activeIndex)
+    return "Working";
+  if (index < activeIndex || (index === activeIndex && execution.state === "between"))
+    return "Awaiting confirmation";
+  return "Queued";
+}
+
+function historyItemNode({ attempt, snapshots, singleRecord }) {
   const status = historyStatus(attempt);
-  const badge = HISTORY_BADGES[status];
+  const badge = status === "sent"
+    ? { label: annotationExecutionLabel(attempt, snapshots[0], state.claim?.sessionId) }
+    : HISTORY_BADGES[status];
+  const working = badge.label === "Working";
   const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
   const summary = snapshots.length
     ? snapshots.map(entryPromptText).join("\n")
@@ -1457,10 +1486,8 @@ function historyNode() {
     return root;
   }
   const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}`, attrs: { "data-task-scroll": "progress", tabindex: 0, role: "region", "aria-label": "In progress tasks" } });
-  const working = state.activity?.state === "working"
-    ? history.find(attempt => historyStatus(attempt) === "sent") : null;
   for (const card of cards)
-    listContainer.appendChild(historyItemNode(card, card.singleRecord && card.attempt === working));
+    listContainer.appendChild(historyItemNode(card));
   waiting.forEach((entry, index) => listContainer.appendChild(waitingItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;

@@ -1887,8 +1887,13 @@ function reconcileHistoryRecords(records, activities = {}, now = Date.now()) {
       } else if (activity.state === "done" && (executionId >= finalExecutionId ||
         (instanceId === baseline.instanceId && now - updatedAt >= BATCH_COMPLETION_SETTLE_MS))) {
         executionStates[sessionId] = { state: "done", updatedAt, instanceId, executionId };
-      } else if (activity.state === "queued") {
-        executionStates[sessionId] = { state: "queued", updatedAt, instanceId, executionId };
+      } else if (activity.state === "queued" || activity.state === "done") {
+        executionStates[sessionId] = {
+          state: activity.state === "done" ? "between" : "queued",
+          updatedAt,
+          instanceId,
+          executionId
+        };
       }
     }
     const allDone = targetSessionIds.every((sessionId) => executionStates[sessionId]?.state === "done");
