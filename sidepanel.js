@@ -1501,21 +1501,6 @@ const ACTIVITY_LABELS = {
   cancelled: "Stopped"
 };
 
-function formatActivityTime(activity, now = Date.now()) {
-  const since = activity?.since ? Date.parse(activity.since) : NaN;
-  if (!Number.isFinite(since))
-    return "";
-  if (activity.state !== "working")
-    return "";
-  const seconds = Math.max(0, Math.round((now - since) / 1000));
-  const elapsed = seconds < 60
-    ? `${seconds}s`
-    : seconds < 3600
-      ? `${Math.round(seconds / 60)}m`
-      : `${Math.round(seconds / 3600)}h`;
-  return seconds > 1 ? elapsed : "";
-}
-
 function activityStale(activity) {
   if (!activity?.state)
     return true;
@@ -1539,10 +1524,10 @@ function activityNode() {
   if (activityStale(activity))
     return null;
   const label = ACTIVITY_LABELS[activity.state] || activity.state;
-  const time = formatActivityTime(activity);
   const attrs = {
     "data-state": activity.state,
     role: "status",
+    "aria-label": label,
     "aria-live": "polite",
     "aria-atomic": "false",
     title: activity.detail || label
@@ -1552,12 +1537,7 @@ function activityNode() {
   const glyph = activity.state === "working"
     ? workingGlyphNode()
     : h("span", { className: "status-glyph", attrs: { "aria-hidden": "true" } }, [icon(ACTIVITY_ICONS[activity.state] || "dot", 13)]);
-  return h("span", { className: "status", attrs }, [
-    glyph,
-    activity.state === "working" && time
-      ? h("span", { className: "status-time", attrs: { "aria-live": "off" }, text: time })
-      : null
-  ]);
+  return h("span", { className: "status", attrs }, [glyph]);
 }
 
 async function clearHistoryAttempt(attempt) {
@@ -1639,12 +1619,6 @@ function updateActivityClock() {
   const rate = brainPlaybackRate(state.activity);
   if (turn && turn.playbackRate !== rate)
     turn.updatePlaybackRate(rate);
-  const time = status.querySelector(".status-time");
-  if (!time)
-    return;
-  const next = formatActivityTime(state.activity);
-  if (time.textContent !== next)
-    time.textContent = next;
 }
 
 function splitSessionTitleParts(label) {
