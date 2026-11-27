@@ -21,7 +21,6 @@ assert.ok(panel.includes("editing ? cancelDoneEdit() : clearHistoryAttempt(attem
 assert.ok(panel.includes("!editing && snapshots.length ? doneEditButton"), "the Done pencil hides while editing");
 const doneSection = panel.slice(panel.indexOf("function doneNode()"), panel.indexOf("function selectionNode()"));
 assert.equal((doneSection.match(/doneEditButton\(/g) || []).length, 1, "Done renders one pencil per batch");
-assert.match(doneSection, /Annotation to edit[\s\S]*?startDoneEdit\(attempt, selected\)/, "all batch entries remain editable");
 assert.match(panelCss, /html\s*\{[^}]*scrollbar-gutter:\s*stable;/, "section toggles keep viewport width stable when scrollbar state changes");
 assert.match(composer, /<button type="button" class="add-mode-toggle"[^>]*>\s*<span class="add-mode-label">Main<\/span>\s*\$\{glyph\("m6 9 6 6 6-6"\)\}/, "selected mode and chevron share the dropdown button");
 assert.match(composer, /const MODE_LABEL = \{ main: "Main", subagent: "Sub" \}/, "both mode labels use full names");
@@ -80,12 +79,15 @@ assert.deepEqual(filterHistory([failed, unrelated], [{ id: "retried" }, { id: "o
 assert.deepEqual(filterHistory([working, failed, unrelated, partial], [{ id: "other" }]), [working, unrelated, partial]);
 
 const recentDoneRecords = vm.runInNewContext(panel.slice(
-  panel.indexOf("function recentDoneRecords("), panel.indexOf("function doneNode(")
+  panel.indexOf("function annotationCards("), panel.indexOf("function doneNode(")
 ) + "\nrecentDoneRecords");
 const completed = Array.from({ length: 12 }, (_, index) => ({ completedAt: index + 1 }));
-assert.deepEqual(Array.from(recentDoneRecords(completed), (record) => record.completedAt),
+assert.deepEqual(Array.from(recentDoneRecords(completed), (card) => card.attempt.completedAt),
   [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
 assert.equal(completed[0].completedAt, 1, "Done sorting leaves stored order intact");
+const split = recentDoneRecords([{ status: "sent", completedAt: 13, snapshots: [{ id: "a" }, { id: "b" }] }]);
+assert.deepEqual(Array.from(split, (card) => card.snapshots[0].id), ["a", "b"]);
+assert.equal(split[0].attempt, split[1].attempt, "both cards preserve the original resend record");
 
 const animateTaskMoves = vm.runInNewContext(panel.slice(
   panel.indexOf("function visibleMotionCards("), panel.indexOf("function flySendPlane(")

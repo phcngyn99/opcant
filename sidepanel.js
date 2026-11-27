@@ -818,8 +818,19 @@ function doneEditButton(attempt, entry) {
   }, [icon("pencil")]);
 }
 
+function annotationCards(attempt) {
+  const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
+  if (attempt.status !== "sent" || snapshots.length <= 1)
+    return [{ attempt, snapshots, singleRecord: true }];
+  return snapshots.map((entry) => ({
+    attempt,
+    snapshots: [entry],
+    singleRecord: false
+  }));
+}
+
 function recentDoneRecords(records) {
-  return records.slice().sort((a, b) => b.completedAt - a.completedAt).slice(0, 10);
+  return records.slice().sort((a, b) => b.completedAt - a.completedAt).flatMap(annotationCards).slice(0, 10);
 }
 
 function doneNode() {
@@ -844,35 +855,21 @@ function doneNode() {
     return root;
   }
   const list = h("div", { className: `list cards${state.doneOpen === false ? " collapsed" : ""}`, attrs: { "data-task-scroll": "done", tabindex: 0, role: "region", "aria-label": "Done tasks" } });
-  for (const attempt of done) {
-    const snapshots = Array.isArray(attempt.snapshots) ? attempt.snapshots : [];
-    const editing = state.editingDoneId === attempt.attemptId;
-    const row = h("div", { className: "history-item done-item", attrs: motionCardAttrs("done", attempt.entryIds) }, [
+  for (const { attempt, snapshots, singleRecord } of done) {
+    const editing = state.editingDoneId === attempt.attemptId && snapshots.some((entry) => entry.id === state.editingDoneEntryId);
+    const row = h("div", { className: "history-item done-item", attrs: motionCardAttrs("done", snapshots.map((entry) => entry.id)) }, [
       !editing && snapshots.length ? doneEditButton(attempt, snapshots[0]) : h("span"),
       h("div", { className: "history-content" }, [
         historySummaryNode(historySummary(snapshots, attempt.totalCount), false),
-        h("div", { className: "history-meta", text: historyMetaText(attempt, "sent", { label: "Done", mark: "✓" }, null) })
+        h("div", { className: "history-meta", text: historyMetaText({ ...attempt, totalCount: snapshots.length }, "sent", { label: "Done", mark: "✓" }, null) })
       ]),
-      historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt, editing),
+      editing || singleRecord ? historyDismissNode(historySummary(snapshots, attempt.totalCount), attempt, editing) : h("span"),
       editing ? h("div", { className: "sent-details", attrs: { role: "region", "aria-label": "Done annotation details" } }, snapshots.map((entry) => {
         const key = `${attempt.attemptId}:${entry.id}`;
         const editing = state.editingDoneId === attempt.attemptId && state.editingDoneEntryId === entry.id;
         if (!editing)
           return null;
         return h("div", { className: "sent-detail done-detail" }, [
-          snapshots.length > 1 ? h("select", {
-            className: "done-entry-select",
-            attrs: { "aria-label": "Annotation to edit" },
-            disabled: state.doneBusy,
-            on: { change: (event) => {
-              const selected = snapshots.find((item) => item.id === event.target.value);
-              if (selected)
-                startDoneEdit(attempt, selected);
-            } }
-          }, snapshots.map((item, index) => h("option", {
-            text: `${index + 1}. ${entryPromptText(item).slice(0, 80)}`,
-            attrs: { value: item.id, selected: item.id === entry.id }
-          }))) : null,
           editing && state.doneShots[key] ? sentPreviewNode(state.doneShots[key], "Enlarge original screenshot") : null,
           editing
             ? donePromptEditor(entry)
@@ -1363,23 +1360,23 @@ function historyDismissNode(summary, attempt, editing = false) {
   ]);
 }
 
-function historyItemNode(attempt, working) {
+function historyItemNode({ attempt, snapshots, singleRecord }, working) {
   const status = historyStatus(attempt);
   const badge = HISTORY_BADGES[status];
   const stamp = Number(attempt?.timestamp) ? new Date(attempt.timestamp).toLocaleString() : "";
-  const snapshots = Array.isArray(attempt?.snapshots) ? attempt.snapshots : [];
   const summary = snapshots.length
     ? snapshots.map(entryPromptText).join("\n")
     : historyCountLabel(attempt?.totalCount);
   const expandable = snapshots.length > 0;
-  const expanded = expandable && state.openAttemptId === attempt.attemptId;
+  const rowId = singleRecord ? attempt.attemptId : JSON.stringify([attempt.attemptId, snapshots[0].id]);
+  const expanded = expandable && state.openAttemptId === rowId;
   const toggle = () => {
-    state.openAttemptId = expanded ? null : attempt.attemptId;
+    state.openAttemptId = expanded ? null : rowId;
     render();
   };
   return h("div", {
     className: `history-item ${status}${expandable ? " expandable" : ""}`,
-    attrs: status === "failed" ? undefined : motionCardAttrs("progress", attempt.entryIds),
+    attrs: status === "failed" ? undefined : motionCardAttrs("progress", singleRecord ? attempt.entryIds : [snapshots[0].id]),
     on: expandable ? { click: (event) => { if (!event.target.closest("button, a, .sent-details")) toggle(); } } : undefined
   }, [
     historyMarkNode(status, working, badge),
@@ -1387,13 +1384,13 @@ function historyItemNode(attempt, working) {
       historySummaryNode(summary, expandable, expanded, toggle),
       h("div", {
         className: "history-meta",
-        text: historyMetaText(attempt, status, badge, working),
+        text: historyMetaText(singleRecord ? attempt : { ...attempt, totalCount: 1 }, status, badge, working),
         attrs: { title: stamp || null }
       }),
       historyErrorNode(attempt, status),
       historyRetryNode(status)
     ]),
-    historyDismissNode(summary, attempt),
+    singleRecord ? historyDismissNode(summary, attempt) : h("span"),
     expanded ? sentDetailsNode(snapshots) : null
   ]);
 }
@@ -1430,7 +1427,8 @@ function visibleProgressHistory(history, todo) {
 function historyNode() {
   const history = visibleProgressHistory(state.history, todoEntries());
   const waiting = state.queue.filter((entry) => entry.waitingToSend);
-  const count = history.length + waiting.length;
+  const cards = history.flatMap(annotationCards);
+  const count = cards.length + waiting.length;
   const root = h("div", { className: "section" });
   root.appendChild(h("div", { className: "section-head" }, [
     sectionToggleNode("sent", state.historyOpen),
@@ -1461,8 +1459,8 @@ function historyNode() {
   const listContainer = h("div", { className: `list cards${state.historyOpen ? "" : " collapsed"}`, attrs: { "data-task-scroll": "progress", tabindex: 0, role: "region", "aria-label": "In progress tasks" } });
   const working = state.activity?.state === "working"
     ? history.find(attempt => historyStatus(attempt) === "sent") : null;
-  for (const attempt of history)
-    listContainer.appendChild(historyItemNode(attempt, attempt === working));
+  for (const card of cards)
+    listContainer.appendChild(historyItemNode(card, card.singleRecord && card.attempt === working));
   waiting.forEach((entry, index) => listContainer.appendChild(waitingItemNode(entry, index)));
   root.appendChild(listContainer);
   return root;
