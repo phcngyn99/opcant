@@ -164,7 +164,7 @@ const brainRate = vm.runInNewContext(panel.slice(
 ) + "\nbrainPlaybackRate");
 const brainStarted = Date.parse("2026-11-27T00:00:00Z");
 const brainActivity = { state: "working", updatedAt: "2026-11-27T00:00:00Z" };
-assert.deepEqual([0, 30_000, 60_000, 180_000, 900_000].map((elapsed) =>
-  brainRate(brainActivity, brainStarted + elapsed)), [1, 1.5, 2, 4, 4]);
+assert.deepEqual([0, 999, 1_000, 2_000, 4_000, 12_000, 60_000].map((elapsed) =>
+  brainRate(brainActivity, brainStarted + elapsed)), [1, 1, 1.25, 1.5, 2, 4, 4]);
 assert.equal(brainRate({ ...brainActivity, state: "done" }, brainStarted + 60_000), 1);
 console.log("Done UI assertions passed");
