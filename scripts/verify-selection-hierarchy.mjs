@@ -4,12 +4,9 @@ import vm from "node:vm";
 
 const ROOT = new URL("..", import.meta.url);
 const selectionSrc = fs.readFileSync(new URL("../injected/selection.js", import.meta.url), "utf8");
+const domSrc = fs.readFileSync(new URL("../injected/dom.js", import.meta.url), "utf8");
 const pickerSrc = fs.readFileSync(new URL("../background.js", import.meta.url), "utf8");
-
-const start = selectionSrc.indexOf("  const ROLE_BY_TAG = {");
-const end = selectionSrc.indexOf("  function describeViewport");
-assert.ok(start >= 0 && end > start, "selection.js hierarchy block found");
-const block = selectionSrc.slice(start, end);
+const legacyPickerSrc = fs.readFileSync(new URL("../injected/legacy-picker.js", import.meta.url), "utf8");
 
 class FakeElement {
   constructor(tag, options = {}, children = []) {
@@ -53,8 +50,8 @@ const sandbox = {
   },
 };
 vm.createContext(sandbox);
-vm.runInContext(block, sandbox, { filename: "selection.js [hierarchy block]" });
-const { buildSelector, describeElement, growSelection, shrinkSelection } = sandbox;
+vm.runInContext(domSrc, sandbox, { filename: "injected/dom.js" });
+const { buildSelector, describeElement, growSelection, shrinkSelection } = sandbox.__opc_selectionDom;
 assert.equal(typeof buildSelector, "function", "buildSelector extracted");
 assert.equal(typeof describeElement, "function", "describeElement extracted");
 assert.equal(typeof growSelection, "function", "growSelection extracted");
@@ -76,9 +73,12 @@ function pass(name) {
     treeOpen: true,
     mention: { page: false },
     mentionMatches: siblings,
+    hierarchyView: {
+      isOpen: () => keyboard.treeOpen,
+      getMatches: () => keyboard.mentionMatches
+    },
     activeMentionIndex: -1,
     previewMention: (element) => highlighted.push(element),
-    markMentionBranch() {},
     relock: (direction) => visited.push(direction)
   };
   const start = selectionSrc.indexOf("  function onKeyDown(");
@@ -248,23 +248,11 @@ function pass(name) {
   pass("shrink on an empty stack is an idempotent no-op");
 }
 {
-  const sliceFunction = (source, name, stopMarker) => {
-    const begin = source.indexOf(`function ${name}(`);
-    assert.ok(begin >= 0, `${name} found in source`);
-    const stop = source.indexOf(stopMarker, begin);
-    assert.ok(stop > begin, `${name} bounded by ${stopMarker}`);
-    return source.slice(begin, stop);
-  };
-  const dedent = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean).join("\n");
-  for (const name of ["growSelection", "shrinkSelection"]) {
-    const stopMarker = name === "growSelection" ? "function shrinkSelection" : "function describeViewport";
-    assert.equal(
-      dedent(sliceFunction(selectionSrc, name, stopMarker)),
-      dedent(sliceFunction(pickerSrc, name, stopMarker)),
-      `${name} copies match between selection.js and the picker script`
-    );
-  }
-  pass("picker script carries identical copies of the hierarchy helpers");
+  assert.match(selectionSrc, /globalThis\.__opc_selectionDom/);
+  assert.match(legacyPickerSrc, /const selectionDom = globalThis\.__opc_selectionDom/);
+  assert.doesNotMatch(selectionSrc, /function growSelection\(/);
+  assert.doesNotMatch(legacyPickerSrc, /function growSelection\(/);
+  pass("selection and picker runtimes share injected DOM hierarchy helpers");
 }
 
 {
@@ -275,13 +263,14 @@ function pass(name) {
   const lookup = new Map;
   const pageSandbox = {
     Node: { ELEMENT_NODE: 1 },
-    CSS: { escape: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&") },
+    window: { CSS: { escape: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&") } },
     document: {
       documentElement: null,
       querySelector: (selector) => lookup.get(selector) || null,
     },
   };
   vm.createContext(pageSandbox);
+  vm.runInContext(domSrc, pageSandbox, { filename: "injected/dom.js" });
   vm.runInContext(fnSrc, pageSandbox, { filename: "background.js [describeGrownParentElement]" });
   const describeGrownParentElement = pageSandbox.describeGrownParentElement;
   assert.equal(typeof describeGrownParentElement, "function", "describeGrownParentElement extracted");

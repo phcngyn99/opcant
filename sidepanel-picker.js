@@ -1,4 +1,23 @@
 
+function createSessionPicker({
+  state,
+  h,
+  icon,
+  panelRuntime,
+  panelHeaderNode,
+  sessionIcon,
+  formatRelative,
+  sendPanelMessage,
+  render,
+  toast,
+  ensureOriginAccess,
+  currentTab,
+  startAnnotationOnTab,
+  refreshState,
+  documentApi,
+  setTimeoutApi,
+  clearTimeoutApi
+}) {
 let sessionRefreshPending = false;
 
 async function fetchSessions({ quiet = false } = {}) {
@@ -19,8 +38,6 @@ async function fetchSessions({ quiet = false } = {}) {
       changed = JSON.stringify([sessions, context]) !== JSON.stringify([state.sessions, state.sessionsContext]);
       state.sessions = sessions;
       state.sessionsContext = context;
-      if (!quiet)
-        state.activeProject = "";
     } else if (!quiet) {
       toast("error", response?.error || "Failed to fetch sessions");
     }
@@ -35,7 +52,6 @@ async function fetchSessions({ quiet = false } = {}) {
     if (changed && !state.claim && !state.connectingId)
       render();
   } else {
-    state.chipFit = null;
     animateListOnce();
   }
 }
@@ -49,7 +65,7 @@ async function connectSession(session) {
   try {
     const access = ensureOriginAccess().then(() => null, (error) => error);
     const tab = await currentTab();
-    const response = await chrome.runtime.sendMessage({ type: "connect_tab_to_session", session, tabId: tab?.id });
+    const response = await panelRuntime.sendToBackground({ type: "connect_tab_to_session", session, tabId: tab?.id });
     if (!response?.ok)
       throw new Error(response?.error || "Failed to connect");
     connected = true;
@@ -68,30 +84,12 @@ async function connectSession(session) {
   }
 }
 
-function sortedSessionGroups(sessionList) {
-  const groups = [];
-  const byDirectory = new Map();
-  const sorted = [...(sessionList || [])].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  for (const item of sorted) {
-    const dir = item.directory || "";
-    let group = byDirectory.get(dir);
-    if (!group) {
-      group = { directory: dir, items: [] };
-      byDirectory.set(dir, group);
-      groups.push(group);
-    }
-    group.items.push(item);
-  }
-  groups.sort((a, b) => (b.items[0]?.updatedAt || 0) - (a.items[0]?.updatedAt || 0));
-  return groups;
-}
-
 function animateListOnce() {
   state.animateList = true;
   render();
   if (state.animateListTimer)
-    clearTimeout(state.animateListTimer);
-  state.animateListTimer = setTimeout(() => {
+    clearTimeoutApi(state.animateListTimer);
+  state.animateListTimer = setTimeoutApi(() => {
     state.animateList = false;
   }, 400);
 }
@@ -178,13 +176,11 @@ function sessionsNode() {
     return root;
   }
   const sessions = state.sessions || [];
-  const groups = sortedSessionGroups(sessions);
   const query = state.searchQuery.trim().toLowerCase();
   const searching = query.length > 0;
   const matches = (item) => !query
     || `${item.title || ""} ${item.directory || ""}`.toLowerCase().includes(query);
   const rows = sessions
-    .filter((item) => !state.activeProject || (item.directory || "") === state.activeProject)
     .filter(matches)
     .sort((a, b) => Number(b.running === true) - Number(a.running === true) || (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -203,71 +199,6 @@ function sessionsNode() {
     })()
   ]);
   body.appendChild(searchRow);
-  let projectsToggle = null;
-  if (false) {
-    const showAllChips = state.showAllProjects || searching;
-    const chipDefs = groups.map((group) => ({
-      label: `${projectNameFor(group.directory)} (${group.items.length})`,
-      value: group.directory
-    }));
-    const maxProjects = state.chipFit == null ? 3 : state.chipFit;
-    let headDefs = chipDefs.slice(0, Math.min(3, groups.length));
-    if (!showAllChips && groups.length > maxProjects)
-      headDefs = chipDefs.slice(0, maxProjects);
-    if (state.activeProject && !headDefs.some((def) => def.value === state.activeProject)) {
-      const activeDef = chipDefs.find((def) => def.value === state.activeProject);
-      if (activeDef)
-        headDefs.push(activeDef);
-    }
-    const tailDefs = chipDefs.filter((def) => def.value && !headDefs.includes(def));
-    const chipFor = (def) => h("button", {
-      className: `chip${state.activeProject === def.value ? " active" : ""}`,
-      attrs: { type: "button", "aria-pressed": state.activeProject === def.value },
-      on: {
-        click: () => {
-          state.activeProject = state.activeProject === def.value ? "" : def.value;
-          state.chipFit = null;
-          render();
-        }
-      }
-    }, [
-      def.value
-        ? h("span", { className: "project-dot", attrs: { style: `--dot:${projectHue(def.value)}`, "aria-hidden": "true" } })
-        : null,
-      h("span", { text: def.label })
-    ]);
-    const chipsWrap = h("div", { className: "chips-wrap" });
-    let chipsClass = "chips";
-    if (showAllChips)
-      chipsClass += " expanded";
-    else if (maxProjects === 1)
-      chipsClass += " single";
-    const chipsRow = h("div", { className: chipsClass });
-    for (const def of headDefs)
-      chipsRow.appendChild(chipFor(def));
-    chipsWrap.appendChild(chipsRow);
-    body.appendChild(chipsWrap);
-    if (tailDefs.length || showAllChips) {
-      projectsToggle = h("button", {
-        className: "chip toggle",
-        text: showAllChips ? "Fewer projects" : `+${tailDefs.length} project${tailDefs.length === 1 ? "" : "s"}`,
-        attrs: { type: "button", "aria-expanded": String(showAllChips), "aria-label": showAllChips ? "Show recent projects only" : "Show all projects" },
-        on: {
-          click: () => {
-            state.showAllProjects = !state.showAllProjects;
-            state.chipFit = null;
-            animateChipsOnce();
-          }
-        }
-      });
-    }
-    if (showAllChips && tailDefs.length) {
-      const moreRow = h("div", { className: `chips-more${state.animateChips ? " anim" : ""}` });
-      for (const def of tailDefs)
-        moreRow.appendChild(chipFor(def));
-      body.appendChild(moreRow);
-    }
-  }
   const linkedId = state.claim?.sessionId || null;
   const listContainer = h("div", { className: "list" });
   if (searching) {
@@ -283,7 +214,7 @@ function sessionsNode() {
             click: () => {
               state.searchQuery = "";
               render();
-              document.querySelector(".search")?.focus();
+              documentApi.querySelector(".search")?.focus();
             }
           }
         })
@@ -292,8 +223,6 @@ function sessionsNode() {
   }
   rows.forEach((item, index) => listContainer.appendChild(sessionRowNode(item, index, linkedId)));
   body.appendChild(listContainer);
-  if (projectsToggle)
-    body.appendChild(h("div", { className: "chips-foot" }, [projectsToggle]));
   return root;
 }
 
@@ -313,7 +242,7 @@ function emptyStateNode() {
       title: "No annotation server found",
       text: "Nothing is answering on ports 39240–39260. OpenCode starts a server through the opencode-annotate plugin.",
       steps: [
-        "Add \"./plugins/opencode-annotate-repo/v2/index.js\" to \"plugins\" in your config",
+        "Add \"./plugins/opencode-annotate-repo\" to the \"plugins\" array",
         "Restart OpenCode",
         "Come back here and press Try again"
       ]
@@ -334,35 +263,5 @@ function emptyStateNode() {
   ]);
 }
 
-function animateChipsOnce() {
-  state.animateChips = true;
-  render();
-  if (state.animateChipsTimer)
-    clearTimeout(state.animateChipsTimer);
-  state.animateChipsTimer = setTimeout(() => {
-    state.animateChips = false;
-  }, 400);
-}
-
-function fitProjectChips() {
-  if (state.chipFit != null)
-    return;
-  const row = document.querySelector(".chips:not(.expanded)");
-  if (!row)
-    return;
-  state.chipFit = 3;
-  if (row.scrollWidth <= row.clientWidth + 1)
-    return;
-  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-  const [allChip, ...projectChips] = row.children;
-  let used = allChip.offsetWidth;
-  let fit = 0;
-  for (const chip of projectChips) {
-    used += gap + chip.offsetWidth;
-    if (used > row.clientWidth)
-      break;
-    fit++;
-  }
-  state.chipFit = Math.max(1, fit);
-  render();
+return Object.freeze({ fetchSessions, sessionsNode });
 }

@@ -559,3 +559,290 @@ Newest last. Do not edit or delete entries; correct mistakes with a new entry.
 
 - The extension entry points stay in place. Background persistence loads through `background/persistence.js`, and the panel links `sidepanel.css`. Run `bash scripts/check.sh` for the complete suite.
 - The worker uses classic script loading for `importScripts()` and keeps strict mode in both worker files. The VM test loader reads the worker declaration from the manifest.
+
+## 2026-11-28 — architecture refactor
+
+- Created `background/domain.js` for immutable message contracts, supported
+  message validation, target-mode normalization, and area-tag classification.
+- Worker test loader loads domain rules before the service worker, matching its
+  production classic-script boundary. `scripts/verify-domain.mjs` covers rules.
+- The pending-execution policy is a pure domain rule with injected time and is
+  tested for active and settled runs. Activity HTTP parsing lives in
+  `background/activity-service.js` and receives the OpenCode client adapter.
+- `background/delivery-policy.js` owns target grouping and reusable Sub target
+  selection. Delivery effects and persistence remain in the worker pending a
+  separately tested application-service extraction.
+- `background/annotation-delivery.js` sends entries sequentially and removes
+  them only after successful delivery. HTTP, claim body, session tracking, and
+  queue removal are injected. Failure stops the batch and retains unsent items.
+- `background/session-service.js` owns claim request shapes, target creation,
+  and tracked Main/Sub session IDs. It receives the claim repository, HTTP
+  adapter, and extension-version provider.
+- Queue and history operations are registered by
+  `background/queue-message-handlers.js`. Keep message validation and response
+  envelopes covered by its direct handler tests and the existing worker suite.
+- Panel selection commands and injected page pick lifecycle now route through
+  `background/selection-message-handlers.js`, with capture, state, cleanup, and
+  runtime capabilities passed at composition.
+- Session connect, disconnect, refresh, and close messages route through
+  `background/session-message-handlers.js`; claims, lifecycle actions, and HTTP
+  are explicit factory dependencies.
+- Permission list/reply handlers retain side-panel URL and session-claim checks.
+  Panel queue/activity/history assembly and queue wake-up live in
+  `background/panel-state-service.js` with explicit dependencies.
+- `background/message-dispatcher.js` combines feature-owned handlers, rejects
+  duplicate registrations, and keeps the existing default annotation-start path.
+- `panel/runtime.js` isolates Chrome tab, message, permission, storage, reload,
+  and manifest access behind an injected panel runtime adapter.
+- Current architecture, dependency direction, pattern decisions, risks, and
+  phase checklist live in `docs/architecture.md` and `docs/refactor-plan.md`.
+
+## 2026-11-28 — history and panel formatting extraction
+
+- `background/history-reconciliation-service.js` selects incomplete sent
+  targets, reuses known activity, fetches missing activity, and passes it to
+  queue persistence. Completed and terminal targets are not polled again.
+- `panel/formatters.js` holds pure annotation text, project, relative-time,
+  title-splitting, geometry, and activity-rate formatting shared by both views.
+- Direct service tests cover known and missing activity, clipboard output,
+  project labels, title splitting, and time-dependent brain-rate behavior.
+
+## 2026-11-28 — send workflow service
+
+- `background/annotation-send-service.js` owns per-claim send locking, queue
+  hydration, Main/Sub target selection, waiting flags, replay handoff, and send
+  attempt recording. Inject repository, activity, session, delivery, clock, and
+  UI-effect dependencies.
+- The worker remains the composition root. It keeps message contracts and
+  runtime listener ownership while delegating send decisions to the service.
+- One-task-per-target ordering remains covered by the worker regression suite;
+  the service contract asserts in-flight metadata, first-item delivery, waiting
+  remainder, attempt baseline, and lock cleanup.
+
+## 2026-11-28 — Done replay service
+
+- `background/done-replay-service.js` owns completed-record lookup, screenshot
+  and attachment restoration, active-claim identity validation, and fresh queue
+  insertion. It preserves target mode and marks replayed work as waiting.
+- Replaying fails closed when the completed snapshot, screenshot, attachment,
+  active claim, or queue insertion is unavailable.
+
+## 2026-11-28 — screenshot adapter
+
+- `background/screenshot-service.js` owns tab capture timeout, crop injection,
+  and temporary selection-highlight hiding. It receives Chrome tabs/scripting,
+  selection messaging/state, and timer functions through its factory.
+- Keep rate limiting, queue recrop policy, and selection lifecycle in the
+  application/runtime coordinator until each gets its own contract tests.
+
+## 2026-11-28 — queue recrop service
+
+- `background/queue-recrops-service.js` owns recrop validation, grow/shrink
+  stack transitions, origin checks, replacement capture, and bytes-first queue
+  metadata replacement. Browser element lookup, screenshot operations, and
+  persistence are injected.
+- Boundary growth is a successful no-op. Region/viewport tasks and cross-origin
+  or missing targets fail before changing queue state.
+
+## 2026-11-28 — annotation composer service
+
+- `background/annotation-composer-service.js` owns selection lock/scope checks,
+  pasted-image validation, captured-preview reuse, queue insertion, and continue
+  or finish transitions. Queue storage keeps byte persistence behavior.
+- It receives selection/session stores, capture, queue, time, logging, and
+  lifecycle actions through factory dependencies.
+
+## 2026-11-28 — capture scheduling
+
+- `background/screenshot-service.js` serializes captures per Chrome window and
+  waits at least 500 ms between capture starts. Different windows stay
+  independent. The focused service contract verifies both behaviors.
+
+## 2026-11-28 — Done presenter
+
+- `panel/done-presenter.js` owns Done edit state, replay screenshot loading,
+  cancel, and resend workflows. It receives the panel model, message gateway,
+  renderer, toast, and refresh function explicitly. The view reports actions to
+  this presenter; direct contracts cover success and failure paths.
+
+## 2026-11-28 — session picker boundary
+
+- `sidepanel-picker.js` now exposes `createSessionPicker()` with explicit panel
+  state, runtime, DOM, formatting, timer, and action dependencies. Discovery,
+  connection, empty state, and picker rendering stay in that feature module.
+- `sidepanel.js` composes the picker and calls only its public operations.
+  Picker contracts cover refresh success, failure, quiet refresh, and duplicate
+  request suppression.
+
+## 2026-11-28 — injected selection boundaries
+
+- `injected/dom.js` owns shared selector construction, element metadata, and
+  hierarchy stack operations. Background injection loads it before selection,
+  legacy picker, and queue recrop code uses it.
+- `injected/selection/view.js` owns Pick shadow-root markup and scoped CSS.
+  `injected/selection.js` consumes the view factory while retaining lifecycle
+  and interaction ownership. Preserve file injection order in the worker.
+
+## 2026-11-28 — plugin contract module
+
+- `plugin/v2/contracts.js` owns HTTP JSON responses and parsing, extension
+  origin validation, request size errors, image type checks, filename
+  normalization, session-not-found checks, tab id validation, and serialized
+  annotation prompts. `plugin/package.json` allowlists the module for runtime
+  packaging. Direct tests cover these compatibility and security contracts.
+- `plugin/v2/http-handler.js` owns loopback endpoint routing and HTTP error
+  conversion. It receives session, claim, activity, permission, annotation,
+  and persistence operations through explicit capabilities. Plugin `index.js`
+  composes the handler while retaining server and event lifecycle ownership.
+
+
+## 2026-11-28 — queue presenter and view
+
+- `panel/queue-presenter.js` owns queue edit state, the 700 ms debounce, blur
+  save, Escape cancel, Cmd/Ctrl+Enter save, ordered persistence, and failures.
+- `panel/queue-view.js` renders To do cards and receives actions through an
+  explicit interface. Keep state updates in presenters as the panel is split.
+- The plugin activity baseline is an HTTP route contract in
+  `plugin/v2/http-handler.js`; the index retains instance identity and run IDs.
+  Direct route tests protect the zero-execution baseline.
+
+## 2026-11-28 — panel state and history view
+
+- `panel/state.js` creates fresh mutable state containers for each panel
+  instance; avoid shared arrays or maps across panel instances.
+- `panel/history-view.js` owns In progress and Done rendering, but sends all
+  mutations through injected actions and presenters. Keep rendering contracts
+  tested by loading the module directly, not by slicing functions from
+  `sidepanel.js`.
+
+## 2026-11-28 — plugin session service
+
+- `plugin/v2/session-service.js` owns cached root sessions, validation, target
+  creation, and serialized writes. Inject storage, session APIs, claims,
+  activity state, and active-session callbacks. Include every imported runtime
+  module in the plugin package allowlist.
+
+## 2026-11-28 — plugin activity service
+
+- `plugin/v2/activity-service.js` owns OpenCode execution event normalization,
+  per-session activity and execution IDs, retention bounds, and claim-scoped
+  SSE notifications. Keep runtime stream and claim references injected.
+
+## 2026-11-28 — plugin annotation service
+
+- `plugin/v2/annotation-service.js` owns target validation, prompt formatting,
+  queued session handoff, and activity/status effects. Keep image file writes in
+  the runtime adapter and pass ready-to-send files into the service.
+
+## 2026-11-28 — architecture guard
+
+- `scripts/verify-architecture.mjs` checks local module resolution, runtime
+  boundaries, cycles, plugin package imports, and panel classic-script order.
+  Keep fixture tests separate from the project scan so the rules can prove both
+  rejection and current compliance.
+
+## 2026-11-28 — injected attachment controller
+
+- `injected/selection/attachments.js` exports its factory through the isolated
+  world global. Load it before `injected/selection.js`. It owns numbered image
+  tokens and pasted-image previews; keep editor state and callbacks injected.
+
+## 2026-11-28 — injected mention tokens
+
+- `injected/selection/mention-tokens.js` owns mention identity, prompt-token
+  discovery, and selector serialization. It shares attachment state through an
+  injected map and loads before the selection runtime.
+
+## 2026-11-28 — injected composer workflow
+
+- `injected/selection/composer-service.js` waits for a valid Pick result,
+  serializes mention tokens, packages numbered image attachments, and submits
+  the existing `panel_submit_annotation` message. Keep DOM state and feedback
+  in `selection.js`; cover the workflow with direct contracts.
+
+## 2026-11-28 — worker tab lifecycle and fallback UI
+
+- `background/tab-lifecycle.js` owns tab removal/update/activation subscriptions
+  and restoration of claims and queues. Keep origin checks and monitor startup
+  in this adapter boundary; runtime message, command, and action listeners stay
+  at the worker composition root.
+- `injected/legacy-picker.js` and `injected/legacy-overlay.js` own isolated-world
+  fallback UI. The worker injects these files and calls their global API with
+  serializable arguments. Keep DOM construction out of `background.js`.
+- `scripts/verify-tab-lifecycle.mjs` covers tab removal, cross-origin disconnect,
+  fallback overlay recovery, and storage restoration. The legacy UI contract
+  exercises empty-session refresh and queued remove/send actions.
+- Optional Chrome globals must not be read eagerly by modules that tests load
+  in isolation. Compose production adapters through explicit factory arguments.
+- `background/legacy-annotation-service.js` owns fallback annotation capture
+  and queue handoff. Preserve best-effort claim refresh, sequential picker
+  behavior, screenshot crop fallback, and durable add-before-overlay ordering.
+- `injected/selection/pointer-controller.js` owns pointer capture, region drag
+  and move, target click, mention hover/click, wheel blocking, and listener
+  teardown. Inject it before `selection.js`; keep mutable selection data and
+  consequences owned by `selection.js` through explicit callbacks.
+
+## 2026-11-28 — persistence boundaries and worker bootstrap
+
+- Keep claims, queue metadata, send history, in-flight attempts, and replay bytes
+  in separate repositories. `background/persistence.js` only composes queue,
+  history, and in-flight snapshots under the existing storage keys.
+- Load classic worker dependencies before the first service construction.
+  `scripts/lib/load-background.mjs` must execute production `importScripts`
+  order; manual test preloads mask real Chrome startup errors.
+- Keep `manifest.json` background type omitted while `background.js` uses
+  `importScripts()`. Test worker mode and dependency order directly.
+
+## 2026-11-28 — panel selection actions
+
+- `panel/selection-actions.js` owns Pick start, cancel, and reselect actions.
+  Inject panel state, runtime calls, permission access, and UI feedback.
+- Keep action responses and state transitions covered by
+  `scripts/verify-panel-selection-actions.mjs`; load the factory before
+  `sidepanel.js` in the classic panel script list.
+
+## 2026-12-02 — architecture review and worker error investigation
+
+- Replay bytes must be durable before delivery. If IndexedDB archival fails,
+  skip that task's delivery, remove partial attempt rows, and keep the queued
+  source bytes available for retry.
+- Validate the expected active tab after the per-window screenshot throttle.
+  Legacy picker capture passes both window and tab IDs to prevent a later
+  focused tab from supplying the screenshot.
+- The panel activity monitor requires `windowApi`; composition tests now run in
+  `scripts/check.sh`. Keep its script order in architecture verification.
+- Session picker no longer contains disabled project-chip code. Its missing
+  server instructions must match the plugin directory and config documented in
+  `docs/install-guide.md`.
+- Keep the locked selection card in `panel/selection-view.js`. Pass state and
+  copy, discard, and preview effects from `sidepanel.js` through explicit args.
+- Keep completed-task rendering and edit/resend controls in `panel/done-view.js`;
+  `panel/history-view.js` owns in-progress execution and queued-task cards.
+- Keep permission scope and polling state in `panel/permission-presenter.js`;
+  reject stale responses after tab or session changes.
+- Chrome showed installed Anno Pro Max 1.17.35 with two error entries, but the
+  details pane was blank and worker console empty. Both checked-out manifests
+  omit `background.type`; no current source reproduces the module-worker error.
+  Keep unpacked path and extension reload unverified until Chrome confirms them.
+- Follow-up source check: primary checkout remains v1.17.35, and its
+  `importScripts()` call is at line 1669, near the reported line 1667. The
+  refactor worktree is v1.17.40. Both manifests omit `background.type`, so a
+  stale worker error or a different loaded copy remains possible. The Chrome
+  extension path and reload were not directly verified.
+- An isolated OpenCode v2.3.2 `serve` started with temporary config and data,
+  but `opencode plugin list --standalone` exited before readiness. Stop the
+  temporary server; do not claim live plugin initialization or delivery.
+- Queue send/clear/remove/retry/copy workflows now belong to
+  `panel/queue-actions.js`; connected title, activity glyph, and stable action
+  slots belong to `panel/linked-header-view.js`. Both receive runtime effects
+  through factories and have focused behavior tests.
+- Pick scroll suppression and exact style restoration now belong to
+  `injected/selection/page-scroll-lock.js`; load it before `selection.js` in
+  every isolated injection. Extension version advanced to 1.17.41.
+
+## 2026-12-04 — architecture refactor integration
+
+- The user authorized pushing `feature/anno-architecture-final` and merging it
+  into `main` after full checks and code review. Do not publish the npm package.
+- The user reloaded primary extension v1.17.36 and reported no remaining error;
+  do not treat that as live verification of refactor version v1.17.41.

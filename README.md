@@ -5,7 +5,7 @@ its screenshot, context, and your note to a local chat.
 
 ## Install
 
-Current extension version **1.17.34**. [Install and troubleshoot](docs/install-guide.md)
+Current extension version **1.17.41**. [Install and troubleshoot](docs/install-guide.md)
 covers the bundled OpenCode plugin, loading the unpacked extension, and shortcuts.
 
 ## Workflow
@@ -46,7 +46,7 @@ OpenCode after plugin changes.
 ## Credits and privacy
 
 - GPL-3.0. See [LICENSE](LICENSE). Forked from the
-  [OpenCode Annotate extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
+  [Anno Pro Max extension](https://github.com/eagleeyejack/opencode-chrome-annotation-extension).
 - The rotating brain uses frames rendered from the
   [Innerscene CC0 brain model](https://www.innerscene.com/tools/library/3d-parts/brain-10d8f88f).
 - [Privacy policy](docs/privacy.html).

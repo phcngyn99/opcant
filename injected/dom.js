@@ -1,3 +1,79 @@
+globalThis.__opc_selectionDom = (() => {
+  const roleByTag = { A: "link", BUTTON: "button", INPUT: "textbox", SELECT: "combobox", TEXTAREA: "textbox" };
+  function cssEscape(value) {
+    if (window.CSS && typeof window.CSS.escape === "function")
+      return window.CSS.escape(value);
+    return String(value).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+  }
+  function buildSelector(element) {
+    if (!element || element.nodeType !== Node.ELEMENT_NODE)
+      return "";
+    if (element.id)
+      return `#${cssEscape(element.id)}`;
+    const parts = [];
+    let current = element;
+    while (current && current.nodeType === Node.ELEMENT_NODE && parts.length < 5) {
+      let part = current.tagName.toLowerCase();
+      if (current.classList && current.classList.length)
+        part += "." + Array.from(current.classList).slice(0, 2).map(cssEscape).join(".");
+      const parent = current.parentElement;
+      if (parent) {
+        const siblings = Array.from(parent.children).filter((child) => child.tagName === current.tagName);
+        if (siblings.length > 1)
+          part += `:nth-of-type(${siblings.indexOf(current) + 1})`;
+      }
+      parts.unshift(part);
+      if (current.parentElement?.id) {
+        parts.unshift(`#${cssEscape(current.parentElement.id)}`);
+        break;
+      }
+      current = current.parentElement;
+    }
+    return parts.join(" > ");
+  }
+  function describeElement(element, includeDomPath = true) {
+    const rect = element.getBoundingClientRect();
+    const result = {
+      selector: buildSelector(element),
+      ...(includeDomPath ? { domPath: (() => {
+        const path = [];
+        let node = element;
+        for (; node && path.length < 16; node = node.parentElement)
+          path.unshift(node.localName);
+        if (node)
+          path.unshift("…");
+        return path.join(" > ");
+      })() } : {}),
+      tag: element.tagName.toLowerCase(),
+      role: element.getAttribute("role") || roleByTag[element.tagName] || "",
+      text: (element.innerText || element.textContent || "").trim().replace(/\s+/g, " ").slice(0, 500),
+      ariaLabel: element.getAttribute("aria-label"),
+      id: element.id || null,
+      className: typeof element.className === "string" ? element.className : "",
+      rect: {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      }
+    };
+    return result;
+  }
+  function growSelection(node, stack) {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE)
+      return null;
+    const parent = node.parentElement;
+    if (!parent || parent === node.ownerDocument?.documentElement)
+      return null;
+    stack.push(node);
+    return parent;
+  }
+  function shrinkSelection(stack) {
+    return stack.length ? stack.pop() : null;
+  }
+  return Object.freeze({ cssEscape, buildSelector, describeElement, growSelection, shrinkSelection });
+})();
+
 globalThis.__opc_h = function h(tag, { text, style, attrs, on } = {}, children = []) {
   const node = document.createElement(tag);
   if (text !== undefined)
