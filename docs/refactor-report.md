@@ -131,7 +131,7 @@ evidence, not a live extension test.
 | Regression and architecture verification | All four preserved scripts and the full `scripts/check.sh` pass; architecture guard passes. |
 | Documentation and agent guidance | Architecture, plan, report, AGENTS, README, install guide, and append-only MEMORY reviewed or updated. Satisfied at source level. |
 | Live Chrome/OpenCode integration | The user reloaded primary v1.17.36 and reported no remaining error. The v1.17.41 branch was not loaded in Chrome. Isolated OpenCode 2.3.2 loaded the plugin; `/status`, `/sessions`, `/activity`, extension-origin CORS, and synthetic claim/unclaim passed. No annotation prompt was sent; model delivery remains unverified. |
-| Final diff relevance | All changes map to the refactor, tests, version, and required docs. The user authorized branch push and local merge to `main`; Git history records the result. |
+| Final diff relevance | All changes map to the refactor, tests, version, and required docs. The feature branch was pushed after review; inspect Git refs for merge status. |
 
 ## Limits and outstanding checks
 
@@ -148,7 +148,8 @@ evidence, not a live extension test.
   would execute an untrusted package with repository access. The required scan
   remains unverified; no bypass was attempted.
 - The npm package has not been published. The user authorized pushing the
-  feature branch and merging it into `main`; Git history records integration.
+  feature branch and merging it into `main`; Git refs remain the source of truth
+  for whether integration is complete.
 
 ## Stop condition
 
