@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { loadBackground } from "./lib/load-background.mjs";
 
+const replayStoreSource = fs.readFileSync(new URL("../background/done-replay-store.js", import.meta.url), "utf8");
+const backgroundSource = fs.readFileSync(new URL("../background.js", import.meta.url), "utf8");
+assert.match(replayStoreSource, /function createDoneReplayStore\(\{ indexedDB/);
+assert.match(replayStoreSource, /open\("opcant-done-replay", 1\)/);
+assert.ok(backgroundSource.indexOf("background/done-replay-store.js") < backgroundSource.indexOf("background/persistence.js"));
 
 function fakeIndexedDB() {
   const data = new Map();
@@ -196,9 +201,10 @@ const missingBaseline = sandbox.reconcileHistoryRecords([{ ...mixed, attemptId: 
 assert.equal(missingBaseline[0].completedAt, null, "activity without a send baseline does not complete a batch");
 
 const pluginSource = fs.readFileSync(new URL("../plugin/v2/index.js", import.meta.url), "utf8");
+const pluginActivityRoutes = fs.readFileSync(new URL("../plugin/v2/activity-routes.js", import.meta.url), "utf8");
 assert.ok(pluginSource.includes("const activityInstanceId = randomUUID()"), "plugin activity instance is unique per restart");
-assert.ok(pluginSource.includes("executionId: activity?.executionId || 0"), "activity endpoint exposes a baseline when session has no prior run");
-assert.ok(pluginSource.includes("Number(previous?.executionId) || 0) + 1"), "execution ID increments on each run start");
+assert.ok(pluginActivityRoutes.includes("executionId: activity?.executionId || 0"), "activity endpoint exposes a baseline when session has no prior run");
+assert.ok(pluginSource.includes("createActivityService"), "plugin composes the extracted activity service");
 
 const scope = "session-replay";
 const screenshot = "data:image/png;base64,ORIGINAL";

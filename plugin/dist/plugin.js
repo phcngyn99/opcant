@@ -627,7 +627,7 @@ var plugin = async (ctx) => {
     },
     tool: {
       chrome_status: {
-        description: "Report OpenCode Chrome Annotation local server, session, tab claim, and last annotation status.",
+        description: "Report Anno Pro Max local server, session, tab claim, and last annotation status.",
         args: {},
         execute: async () => JSON.stringify(buildStatus(), null, 2)
       }
